@@ -1,0 +1,70 @@
+package com.empenos.app.ui.lista
+
+import com.empenos.app.data.db.FilaCruda
+import com.empenos.app.data.db.ListaDao
+import com.empenos.app.domain.Alerta
+import com.empenos.app.domain.estadoAlerta
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class FilaEmpeno(
+    val id: Long,
+    val descripcion: String,
+    val alerta: Alerta,
+    val vencimiento: LocalDate,
+    val nombreCliente: String,
+    val cedula: String,
+    val imei: String?,
+)
+
+/**
+ * Lista los empeños activos. Los vencidos van primero, luego los próximos a vencer.
+ * La búsqueda acepta IMEI, cédula, nombre del cliente o número de tiquete.
+ */
+class ListaViewModel(
+    private val listaDao: ListaDao,
+    private val hoy: () -> LocalDate = { LocalDate.now() },
+) {
+    private val _empenos = MutableStateFlow<List<FilaEmpeno>>(emptyList())
+    val empenos: StateFlow<List<FilaEmpeno>> = _empenos.asStateFlow()
+
+    suspend fun cargar(busqueda: String = "") = withContext(Dispatchers.IO) {
+        val fechaHoy = hoy()
+        val texto = busqueda.trim()
+        _empenos.value = listaDao.activos()
+            .map { it.aFila(fechaHoy) }
+            .filter { coincide(it, texto) }
+            .sortedWith(compareBy<FilaEmpeno>({ prioridad(it.alerta) }, { it.vencimiento }))
+    }
+
+    private fun FilaCruda.aFila(fechaHoy: LocalDate): FilaEmpeno {
+        val vence = Instant.ofEpochMilli(vencimiento).atZone(ZoneId.systemDefault()).toLocalDate()
+        return FilaEmpeno(
+            id = id,
+            descripcion = "$tipo $marca $modelo".trim(),
+            alerta = estadoAlerta(vence, fechaHoy),
+            vencimiento = vence,
+            nombreCliente = nombreCliente,
+            cedula = cedula,
+            imei = imei,
+        )
+    }
+
+    private fun coincide(fila: FilaEmpeno, texto: String): Boolean = texto.isEmpty() ||
+        fila.imei?.contains(texto) == true ||
+        fila.cedula.contains(texto) ||
+        fila.nombreCliente.contains(texto, ignoreCase = true) ||
+        fila.id.toString() == texto
+
+    private fun prioridad(alerta: Alerta): Int = when (alerta) {
+        Alerta.VENCIDO -> 0
+        Alerta.PROXIMO_VENCIMIENTO -> 1
+        Alerta.NINGUNA -> 2
+    }
+}

@@ -1,0 +1,40 @@
+package com.empenos.app.data.db
+
+import android.content.Context
+import androidx.room3.Database
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+
+@Database(
+    entities = [
+        ClienteEntidad::class,
+        ArticuloEntidad::class,
+        EmpenoEntidad::class,
+        ConsultaImeiEntidad::class,
+        TiqueteEntidad::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+abstract class EmpenosDatabase : RoomDatabase() {
+
+    abstract fun clienteDao(): ClienteDao
+    abstract fun articuloDao(): ArticuloDao
+    abstract fun empenoDao(): EmpenoDao
+    abstract fun consultaDao(): ConsultaDao
+    abstract fun listaDao(): ListaDao
+
+    companion object {
+        private const val NOMBRE = "empenos.db"
+
+        /** Base de datos del dispositivo. Funciona sin internet. */
+        fun crear(contexto: Context): EmpenosDatabase =
+            Room.databaseBuilder(contexto, EmpenosDatabase::class.java, NOMBRE).build()
+
+        /** Base en memoria, para pruebas. */
+        fun crearEnMemoria(contexto: Context): EmpenosDatabase =
+            Room.inMemoryDatabaseBuilder(contexto, EmpenosDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+    }
+}

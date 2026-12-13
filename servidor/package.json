@@ -1,0 +1,14 @@
+{
+  "name": "empenos-servidor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor propio de consultas de IMEI para la app de empeños. No guarda datos personales.",
+  "scripts": {
+    "start": "node src/index.ts",
+    "test": "node --test test/consulta.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

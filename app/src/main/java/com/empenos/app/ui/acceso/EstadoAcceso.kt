@@ -16,12 +16,32 @@ class EstadoAcceso(private val reloj: () -> Long = System::currentTimeMillis) {
         private set
     private var salioEn: Long? = null
 
+    /** Google confirmó la cuenta vinculada: se puede poner una contraseña nueva. No sobrevive a irse del teléfono. */
+    var nuevaClavePermitida by mutableStateOf(false)
+        private set
+
+    fun permitirNuevaClave() {
+        nuevaClavePermitida = true
+    }
+
+    /** Entró con la contraseña y falta ofrecer vincular Google antes de abrir la app. */
+    var pidiendoVinculo by mutableStateOf(false)
+        private set
+
+    fun pedirVinculo() {
+        pidiendoVinculo = true
+    }
+
     fun entro() {
         abierta = true
+        nuevaClavePermitida = false
+        pidiendoVinculo = false
     }
 
     fun bloquear() {
         abierta = false
+        nuevaClavePermitida = false
+        pidiendoVinculo = false
     }
 
     fun alIrAlFondo() {
@@ -29,7 +49,7 @@ class EstadoAcceso(private val reloj: () -> Long = System::currentTimeMillis) {
     }
 
     fun alVolver() {
-        if (debeBloquear(salioEn, reloj())) abierta = false
+        if (debeBloquear(salioEn, reloj())) bloquear()
         salioEn = null
     }
 }

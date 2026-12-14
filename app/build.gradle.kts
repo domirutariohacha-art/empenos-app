@@ -1,8 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.ksp)
 }
+
+// Supabase y Google: se leen de local.properties (no se sube a git). Solo valores públicos; nunca la clave secreta.
+val propiedadesLocales = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun propiedadLocal(nombre: String): String = propiedadesLocales.getProperty(nombre, "")
 
 android {
     namespace = "com.empenos.app"
@@ -16,6 +24,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SUPABASE_URL", "\"${propiedadLocal("supabase.url")}\"")
+        buildConfigField("String", "SUPABASE_CLAVE", "\"${propiedadLocal("supabase.publishableKey")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propiedadLocal("google.webClientId")}\"")
     }
 
     buildTypes {
@@ -65,6 +76,9 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment.ktx)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

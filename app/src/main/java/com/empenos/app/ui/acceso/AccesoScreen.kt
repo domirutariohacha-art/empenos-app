@@ -46,6 +46,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import com.empenos.app.R
 import com.empenos.app.seguridad.ResultadoCrear
 import com.empenos.app.seguridad.ResultadoEntrada
 import com.empenos.app.ui.tema.BotonPrincipal
@@ -92,7 +94,7 @@ fun CrearUsuarioScreen(alCrear: (usuario: String, clave: CharArray, repetir: Cha
         Spacer(Modifier.height(4.dp))
         BotonPrincipal("Crear y entrar", ::crear, cargando = cargando, textoCargando = "Creando…")
         Text(
-            "Anótala en un lugar seguro: por ahora no hay forma de recuperarla.",
+            "Después podrás vincular tu cuenta de Google para recuperarla si se te olvida.",
             style = MaterialTheme.typography.bodySmall,
             color = Marca.Suave,
         )
@@ -107,6 +109,8 @@ fun EntrarScreen(
     huellaDisponible: Boolean,
     alPedirHuella: () -> Unit,
     mensaje: String?,
+    alOlvidar: () -> Unit = {},
+    revisando: Boolean = false,
 ) {
     var usuario by rememberSaveable { mutableStateOf(usuarioGuardado) }
     var clave by remember { mutableStateOf("") }
@@ -131,17 +135,7 @@ fun EntrarScreen(
     }
 
     PantallaAcceso(titulo = "Entrar", texto = "Escribe tu usuario y contraseña.") {
-        if (mensaje != null) {
-            Text(
-                mensaje,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Marca.AvisoTexto,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Marca.AvisoFondo, MaterialTheme.shapes.extraSmall)
-                    .padding(12.dp),
-            )
-        }
+        if (mensaje != null) MensajeAviso(mensaje)
         Campo(
             valor = usuario,
             alCambiar = { usuario = it.take(40); error = null },
@@ -161,7 +155,166 @@ fun EntrarScreen(
                 Text("Entrar con huella", color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
             }
         }
+        TextButton(
+            onClick = alOlvidar,
+            enabled = !revisando,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(
+                if (revisando) "Revisando con Google…" else "¿Olvidaste tu contraseña?",
+                color = Marca.Azul,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
+}
+
+/**
+ * Se ofrece una vez: vincular la cuenta de Google para poder recuperar la contraseña.
+ * Saltarlo pide confirmar; después se puede vincular desde el menú de la app.
+ */
+@Composable
+fun VincularGoogleScreen(cargando: Boolean, mensaje: String?, alVincular: () -> Unit, alSaltar: () -> Unit) {
+    var confirmarSalto by remember { mutableStateOf(false) }
+    PantallaAcceso(
+        titulo = "Vincula tu cuenta de Google",
+        texto = "Si olvidas la contraseña, la recuperas con esta cuenta. Tus datos no salen del teléfono.",
+    ) {
+        if (mensaje != null) MensajeAviso(mensaje)
+        BotonPrincipal(
+            "Vincular con Google",
+            alVincular,
+            cargando = cargando,
+            textoCargando = "Revisando con Google…",
+            icono = painterResource(R.drawable.ic_google),
+        )
+        TextButton(
+            onClick = { confirmarSalto = true },
+            enabled = !cargando,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text("Ahora no", color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    if (confirmarSalto) {
+        AlertDialog(
+            onDismissRequest = { confirmarSalto = false },
+            title = { Text("¿Seguir sin vincular?") },
+            text = { Text("Mientras no la vincules, no hay forma de recuperar la contraseña. Puedes hacerlo después desde el menú de tres puntos, arriba a la derecha.") },
+            confirmButton = { TextButton(onClick = { confirmarSalto = false; alSaltar() }) { Text("Saltar", color = Marca.Azul) } },
+            dismissButton = { TextButton(onClick = { confirmarSalto = false }) { Text("Volver", color = Marca.Azul) } },
+            containerColor = Marca.Blanco,
+        )
+    }
+}
+
+/** Después de confirmar la cuenta de Google: se pone una contraseña nueva. Los datos no se tocan. */
+@Composable
+fun NuevaClaveScreen(alGuardar: (clave: CharArray, repetir: CharArray) -> ResultadoCrear, alCancelar: () -> Unit) {
+    var clave by remember { mutableStateOf("") }
+    var repetir by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var cargando by remember { mutableStateOf(false) }
+    val alcance = rememberCoroutineScope()
+    val foco = LocalFocusManager.current
+
+    fun guardar() {
+        if (cargando) return
+        foco.clearFocus()
+        cargando = true
+        alcance.launch {
+            val resultado = withContext(Dispatchers.Default) { alGuardar(clave.toCharArray(), repetir.toCharArray()) }
+            cargando = false
+            if (resultado is ResultadoCrear.Error) error = resultado.motivo
+        }
+    }
+
+    PantallaAcceso(titulo = "Nueva contraseña", texto = "Google confirmó tu cuenta. Escribe la contraseña nueva.") {
+        CampoClave(clave, { clave = it; error = null }, "Contraseña nueva", ayuda = "Mínimo 6 caracteres", accion = ImeAction.Next)
+        CampoClave(repetir, { repetir = it; error = null }, "Repite la contraseña", error = error, accion = ImeAction.Done, alTerminar = ::guardar)
+        Spacer(Modifier.height(4.dp))
+        BotonPrincipal("Guardar y entrar", ::guardar, cargando = cargando, textoCargando = "Guardando…")
+        TextButton(
+            onClick = alCancelar,
+            enabled = !cargando,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text("Cancelar", color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * Pide la contraseña actual antes de algo delicado (vincular o cambiar la cuenta de Google).
+ * Usa los mismos intentos y esperas que la pantalla de entrar.
+ */
+@Composable
+fun ConfirmarClaveDialogo(
+    titulo: String,
+    alVerificar: (CharArray) -> ResultadoEntrada,
+    alConfirmar: () -> Unit,
+    alCancelar: () -> Unit,
+) {
+    var clave by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var cargando by remember { mutableStateOf(false) }
+    val alcance = rememberCoroutineScope()
+
+    fun confirmar() {
+        if (cargando || clave.isEmpty()) return
+        cargando = true
+        alcance.launch {
+            val resultado = withContext(Dispatchers.Default) { alVerificar(clave.toCharArray()) }
+            cargando = false
+            clave = ""
+            when (resultado) {
+                ResultadoEntrada.Adentro -> alConfirmar()
+                ResultadoEntrada.Incorrecto -> error = "Contraseña incorrecta"
+                is ResultadoEntrada.Espera -> error = "Demasiados intentos. Espera ${resultado.segundos} segundos"
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text(titulo) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Escribe tu contraseña para continuar.", style = MaterialTheme.typography.bodyMedium, color = Marca.Suave)
+                CampoClave(clave, { clave = it; error = null }, "Contraseña", error = error, accion = ImeAction.Done, alTerminar = ::confirmar)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = ::confirmar, enabled = !cargando) { Text(if (cargando) "Revisando…" else "Continuar", color = Marca.Azul) }
+        },
+        dismissButton = { TextButton(onClick = alCancelar, enabled = !cargando) { Text("Cancelar", color = Marca.Azul) } },
+        containerColor = Marca.Blanco,
+    )
+}
+
+/** Aviso simple con un solo botón. */
+@Composable
+fun AvisoDialogo(titulo: String, texto: String, alCerrar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text(titulo) },
+        text = { Text(texto) },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Entendido", color = Marca.Azul) } },
+        containerColor = Marca.Blanco,
+    )
+}
+
+@Composable
+private fun MensajeAviso(texto: String) {
+    Text(
+        texto,
+        style = MaterialTheme.typography.bodyMedium,
+        color = Marca.AvisoTexto,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Marca.AvisoFondo, MaterialTheme.shapes.extraSmall)
+            .padding(12.dp),
+    )
 }
 
 /** Después del primer ingreso con contraseña: ofrece activar la huella. */

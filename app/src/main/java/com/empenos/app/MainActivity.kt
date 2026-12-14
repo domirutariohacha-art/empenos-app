@@ -8,6 +8,14 @@ import com.empenos.app.ui.volver
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.empenos.app.seguridad.ocultarCorreo
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +27,7 @@ import com.empenos.app.seguridad.ResultadoEntrada
 import com.empenos.app.seguridad.pedirHuella
 import com.empenos.app.seguridad.puedeUsarHuella
 import com.empenos.app.ui.acceso.AccesoViewModel
+import com.empenos.app.ui.acceso.ConfirmarClaveDialogo
 import com.empenos.app.ui.acceso.CrearUsuarioScreen
 import com.empenos.app.ui.acceso.EntrarScreen
 import com.empenos.app.ui.acceso.EstadoAcceso
@@ -67,6 +76,15 @@ import com.empenos.app.domain.BaseTac
 import com.empenos.app.domain.BasesTac
 import com.empenos.app.red.ClienteFoto
 import com.empenos.app.red.ClienteImei
+import com.empenos.app.ui.acceso.VincularGoogleScreen
+import com.empenos.app.ui.acceso.NuevaClaveScreen
+import com.empenos.app.ui.acceso.AvisoDialogo
+import com.empenos.app.seguridad.pedirTokenGoogle
+import com.empenos.app.seguridad.TokenGoogle
+import com.empenos.app.seguridad.ResultadoVincular
+import com.empenos.app.seguridad.ResultadoRecuperar
+import com.empenos.app.seguridad.Recuperacion
+import com.empenos.app.red.SupabaseAuth
 import com.empenos.app.ui.lista.ListaScreen
 import com.empenos.app.ui.lista.ListaViewModel
 import com.empenos.app.ui.registro.RegistroScreen
@@ -80,6 +98,10 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     private val cuenta: CuentaLocal by lazy { CuentaLocal(PreferenciasAndroid(applicationContext)) }
+    private val recuperacion: Recuperacion by lazy {
+        val configurado = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_CLAVE.isNotBlank()
+        Recuperacion(cuenta, if (configurado) SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CLAVE) else null)
+    }
     private var acceso: EstadoAcceso? = null
 
     // Girar la pantalla también pasa por onStop: eso no cuenta como irse al fondo.
@@ -132,12 +154,31 @@ class MainActivity : FragmentActivity() {
                 // Bloqueada, la app no se dibuja (ni sus ventanas, cámara o teclado); lo escrito se guarda aparte.
                 val guardado = rememberSaveableStateHolder()
                 if (estado.abierta) {
-                    guardado.SaveableStateProvider("app") { Aplicacion(registro, lista, alBloquear = { estado.bloquear() }) }
+                    guardado.SaveableStateProvider("app") { Aplicacion(
+                            registro,
+                            lista,
+                            alBloquear = { estado.bloquear() },
+                            correoGoogle = { cuenta.correoGoogle() },
+                            alVincular = ::vincularDesdeMenu,
+                            alVerificarClave = { clave -> cuenta.entrar(cuenta.usuario().orEmpty(), clave) },
+                        ) }
                 }
                 Acceso(estado)
             }
         }
     }
+
+    /** Vincular (o cambiar) la cuenta de Google desde el menú, ya adentro. Devuelve el aviso para mostrar. */
+    private suspend fun vincularDesdeMenu(): String? =
+        when (val token = pedirTokenGoogle(this, BuildConfig.GOOGLE_WEB_CLIENT_ID)) {
+            TokenGoogle.Cancelado -> null
+            is TokenGoogle.Fallo -> token.motivo
+            is TokenGoogle.Listo -> when (val r = recuperacion.vincular(token.idToken, token.nonce)) {
+                is ResultadoVincular.Vinculada -> "Cuenta de Google vinculada: ${ocultarCorreo(r.correo)}"
+                ResultadoVincular.SinInternet -> "Necesitas internet para vincular la cuenta de Google"
+                is ResultadoVincular.Error -> r.motivo
+            }
+        }
 
     /** Pantalla de crear usuario o de entrar, encima de la app mientras esté bloqueada. */
     @Composable
@@ -159,9 +200,67 @@ class MainActivity : FragmentActivity() {
             },
         )
 
-        fun entroConClave() {
+        // Vincular Google se ofrece una vez, antes de abrir la app. Va en EstadoAcceso (no en el disco):
+        // si Android cierra la app, no se puede volver directo a esta pantalla y saltarse la contraseña.
+        var revisando by remember { mutableStateOf(false) }
+        var aviso by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val alcance = rememberCoroutineScope()
+
+        fun abrir() {
             estado.entro()
             if (!cuenta.huellaOfrecida && puedeUsarHuella(this)) ofrecerHuella = true
+        }
+
+        fun entroConClave() {
+            if (cuenta.googleId() == null && !cuenta.vinculoOfrecido) estado.pedirVinculo() else abrir()
+        }
+
+        fun vincular() {
+            if (revisando) return
+            revisando = true
+            mensaje = null
+            alcance.launch {
+                when (val token = pedirTokenGoogle(this@MainActivity, BuildConfig.GOOGLE_WEB_CLIENT_ID)) {
+                    TokenGoogle.Cancelado -> Unit
+                    is TokenGoogle.Fallo -> mensaje = token.motivo
+                    is TokenGoogle.Listo -> when (val r = recuperacion.vincular(token.idToken, token.nonce)) {
+                        is ResultadoVincular.Vinculada -> {
+                            cuenta.vinculoOfrecido = true
+                            // Si mientras tanto se bloqueó (más de 5 minutos afuera), no se abre sin contraseña.
+                            if (estado.pidiendoVinculo) abrir()
+                        }
+                        ResultadoVincular.SinInternet -> mensaje = "Necesitas internet para vincular la cuenta de Google"
+                        is ResultadoVincular.Error -> mensaje = r.motivo
+                    }
+                }
+                revisando = false
+            }
+        }
+
+        fun olvide() {
+            if (revisando) return
+            if (cuenta.googleId() == null) {
+                aviso = "No se puede recuperar" to
+                    "No vinculaste una cuenta de Google, así que no hay forma de recuperar la contraseña sin borrar los datos de la app."
+                return
+            }
+            revisando = true
+            mensaje = null
+            alcance.launch {
+                when (val token = pedirTokenGoogle(this@MainActivity, BuildConfig.GOOGLE_WEB_CLIENT_ID)) {
+                    TokenGoogle.Cancelado -> Unit
+                    is TokenGoogle.Fallo -> mensaje = token.motivo
+                    is TokenGoogle.Listo -> when (val r = recuperacion.recuperar(token.idToken, token.nonce)) {
+                        // Si mientras tanto entró con huella o contraseña, ya no hace falta.
+                        ResultadoRecuperar.Permitida -> if (!estado.abierta) estado.permitirNuevaClave()
+                        is ResultadoRecuperar.OtraCuenta -> mensaje = "Esta cuenta de Google no es la vinculada (${r.vinculada})"
+                        ResultadoRecuperar.SinVincular -> mensaje = "No hay una cuenta de Google vinculada"
+                        ResultadoRecuperar.SinInternet -> mensaje = "Necesitas internet para recuperar la contraseña"
+                        is ResultadoRecuperar.Error -> mensaje = r.motivo
+                    }
+                }
+                revisando = false
+            }
         }
 
         if (ofrecerHuella && estado.abierta) {
@@ -183,6 +282,31 @@ class MainActivity : FragmentActivity() {
 
         // Con la pantalla de acceso a la vista, atrás cierra la app en vez de moverse entre pestañas.
         BackHandler { finish() }
+        aviso?.let { (titulo, texto) -> AvisoDialogo(titulo, texto) { aviso = null } }
+        if (estado.nuevaClavePermitida) {
+            NuevaClaveScreen(
+                alGuardar = { clave, repetir ->
+                    cuenta.cambiarClave(clave, repetir).also {
+                        if (it == ResultadoCrear.Lista) runOnUiThread { mensaje = null; abrir() }
+                    }
+                },
+                alCancelar = { estado.bloquear() },
+            )
+            return
+        }
+        if (estado.pidiendoVinculo) {
+            VincularGoogleScreen(
+                cargando = revisando,
+                mensaje = mensaje,
+                alVincular = ::vincular,
+                alSaltar = {
+                    cuenta.vinculoOfrecido = true
+                    mensaje = null
+                    abrir()
+                },
+            )
+            return
+        }
         if (!existe) {
             CrearUsuarioScreen(
                 alCrear = { usuario, clave, repetir ->
@@ -206,6 +330,8 @@ class MainActivity : FragmentActivity() {
             huellaDisponible = huellaDisponible,
             alPedirHuella = ::conHuella,
             mensaje = mensaje,
+            alOlvidar = ::olvide,
+            revisando = revisando,
         )
     }
 }
@@ -213,7 +339,14 @@ class MainActivity : FragmentActivity() {
 private enum class Pantalla(val texto: String) { REGISTRO("Nuevo empeño"), LISTA("Empeños") }
 
 @Composable
-private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBloquear: () -> Unit) {
+private fun Aplicacion(
+    registro: RegistroViewModel,
+    lista: ListaViewModel,
+    alBloquear: () -> Unit,
+    correoGoogle: () -> String?,
+    alVincular: suspend () -> String?,
+    alVerificarClave: (CharArray) -> ResultadoEntrada,
+) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
     val alcance = rememberCoroutineScope()
@@ -255,10 +388,36 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBlo
     // Va después de los otros: mientras se corrige, atrás vuelve a la lista sin guardar.
     BackHandler(enabled = editando != null) { cerrarEdicion() }
 
+    // Vincular o cambiar la cuenta de Google pide la contraseña: si alguien toma la app abierta,
+    // no puede poner su propia cuenta para "recuperar" la contraseña después.
+    var confirmarVinculo by rememberSaveable { mutableStateOf(false) }
+    if (confirmarVinculo) {
+        ConfirmarClaveDialogo(
+            titulo = if (correoGoogle() == null) "Vincular cuenta de Google" else "Cambiar cuenta de Google",
+            alVerificar = alVerificarClave,
+            alConfirmar = {
+                confirmarVinculo = false
+                alcance.launch {
+                    alVincular()?.let {
+                        avisos.currentSnackbarData?.dismiss()
+                        avisos.showSnackbar(it, duration = SnackbarDuration.Long)
+                    }
+                }
+            },
+            alCancelar = { confirmarVinculo = false },
+        )
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Marca.GrisClaro,
-        topBar = { BarraSuperior(alBloquear) },
+        topBar = {
+            BarraSuperior(
+                alBloquear = alBloquear,
+                correoGoogle = correoGoogle,
+                alPedirClave = { confirmarVinculo = true },
+            )
+        },
         bottomBar = { MenuInferior(pantalla) { cambiar(it) } },
         snackbarHost = {
             SnackbarHost(avisos) { datos ->
@@ -341,7 +500,8 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBlo
 
 /** Franja azul profundo detrás de la barra de estado y barra azul con el logo blanco. */
 @Composable
-private fun BarraSuperior(alBloquear: () -> Unit) {
+private fun BarraSuperior(alBloquear: () -> Unit, correoGoogle: () -> String?, alPedirClave: () -> Unit) {
+    var menuAbierto by remember { mutableStateOf(false) }
     Column {
         Box(
             Modifier
@@ -362,6 +522,35 @@ private fun BarraSuperior(alBloquear: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = alBloquear) {
                     Icon(Iconos.Candado, contentDescription = "Bloquear la app", tint = Color.White)
+                }
+                Box {
+                    IconButton(onClick = { menuAbierto = true }) {
+                        Icon(Iconos.Opciones, contentDescription = "Más opciones", tint = Color.White)
+                    }
+                    DropdownMenu(
+                        expanded = menuAbierto,
+                        onDismissRequest = { menuAbierto = false },
+                        containerColor = Marca.Blanco,
+                    ) {
+                        // Se lee al abrir: así muestra la cuenta recién vinculada.
+                        val correo = correoGoogle()
+                        if (correo != null) {
+                            Text(
+                                "Recuperas la contraseña con ${ocultarCorreo(correo)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Marca.Suave,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(if (correo == null) "Vincular cuenta de Google" else "Cambiar cuenta de Google") },
+                            onClick = { menuAbierto = false; alPedirClave() },
+                            leadingIcon = {
+                                Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.size(20.dp))
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                    }
                 }
             }
         }

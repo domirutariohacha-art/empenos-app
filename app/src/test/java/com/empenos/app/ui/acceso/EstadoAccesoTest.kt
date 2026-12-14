@@ -59,4 +59,40 @@ class EstadoAccesoTest {
         estado.alVolver()
         assertTrue(estado.abierta)
     }
+
+    @Test
+    fun `el permiso de nueva clave se pierde al irse mas de 5 minutos`() {
+        estado.permitirNuevaClave()
+        assertTrue(estado.nuevaClavePermitida)
+        estado.alIrAlFondo()
+        ahora += 300_001
+        estado.alVolver()
+        assertFalse(estado.nuevaClavePermitida)
+    }
+
+    @Test
+    fun `el permiso de nueva clave termina al entrar o al bloquear`() {
+        estado.permitirNuevaClave()
+        estado.entro()
+        assertFalse(estado.nuevaClavePermitida)
+        estado.permitirNuevaClave()
+        estado.bloquear()
+        assertFalse(estado.nuevaClavePermitida)
+    }
+
+    @Test
+    fun `la oferta de vincular se pierde al bloquear o al irse mas de 5 minutos`() {
+        estado.pedirVinculo()
+        assertTrue(estado.pidiendoVinculo)
+        estado.bloquear()
+        assertFalse(estado.pidiendoVinculo)
+        estado.pedirVinculo()
+        estado.alIrAlFondo()
+        ahora += 300_001
+        estado.alVolver()
+        assertFalse(estado.pidiendoVinculo)
+        estado.pedirVinculo()
+        estado.entro()
+        assertFalse(estado.pidiendoVinculo)
+    }
 }

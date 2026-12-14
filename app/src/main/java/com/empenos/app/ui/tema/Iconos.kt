@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
  */
 object Iconos {
     val Mas = linea("mas", "M12 5v14M5 12h14")
+    val Opciones = linea("opciones", "M12 5h.01M12 12h.01M12 19h.01")
     val Lista = linea("lista", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01")
     val Buscar = linea("buscar", "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z", "m21 21-4.3-4.3")
     val Alerta = linea("alerta", "M12 8v5", "M12 17h.01", "M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z")

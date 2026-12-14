@@ -8,15 +8,6 @@ import org.junit.Test
 
 class CuentaLocalTest {
 
-    /** Preferencias en memoria: hacen de SharedPreferences en las pruebas. */
-    private class PrefsMemoria : Preferencias {
-        val datos = HashMap<String, Any>()
-        override fun texto(clave: String) = datos[clave] as? String
-        override fun numero(clave: String) = datos[clave] as? Long
-        override fun ponerTexto(clave: String, valor: String?) { if (valor == null) datos.remove(clave) else datos[clave] = valor }
-        override fun ponerNumero(clave: String, valor: Long?) { if (valor == null) datos.remove(clave) else datos[clave] = valor }
-    }
-
     private val prefs = PrefsMemoria()
     private var ahora = 1_000_000L
     private fun cuenta() = CuentaLocal(prefs, reloj = { ahora }, iteraciones = 1000)
@@ -131,5 +122,44 @@ class CuentaLocalTest {
         assertFalse(debeBloquear(null, 999_999))
         assertFalse(debeBloquear(0, 300_000))
         assertTrue(debeBloquear(0, 300_001))
+    }
+
+    @Test
+    fun `cambiar la clave deja entrar con la nueva y no con la vieja`() {
+        val cuenta = creada()
+        assertEquals(ResultadoCrear.Lista, cuenta.cambiarClave(c("nueva123"), c("nueva123")))
+        assertEquals(ResultadoEntrada.Incorrecto, cuenta.entrar("Juan", c("secreta1")))
+        assertEquals(ResultadoEntrada.Adentro, cuenta.entrar("Juan", c("nueva123")))
+    }
+
+    @Test
+    fun `cambiar la clave borra la espera por intentos`() {
+        val cuenta = creada()
+        repeat(5) { cuenta.entrar("Juan", c("mala")) }
+        assertTrue(cuenta.entrar("Juan", c("secreta1")) is ResultadoEntrada.Espera)
+        cuenta.cambiarClave(c("nueva123"), c("nueva123"))
+        assertEquals(ResultadoEntrada.Adentro, cuenta.entrar("Juan", c("nueva123")))
+    }
+
+    @Test
+    fun `cambiar la clave valida largo y que coincidan`() {
+        val cuenta = creada()
+        assertEquals(ResultadoCrear.Error("La contraseña debe tener al menos 6 caracteres"), cuenta.cambiarClave(c("123"), c("123")))
+        assertEquals(ResultadoCrear.Error("Las contraseñas no coinciden"), cuenta.cambiarClave(c("nueva123"), c("nueva124")))
+        assertEquals(ResultadoEntrada.Adentro, cuenta.entrar("Juan", c("secreta1")))
+    }
+
+    @Test
+    fun `sin usuario no se puede cambiar la clave`() {
+        assertTrue(cuenta().cambiarClave(c("nueva123"), c("nueva123")) is ResultadoCrear.Error)
+    }
+
+    @Test
+    fun `vincular guarda id y correo`() {
+        val cuenta = creada()
+        assertNull(cuenta.googleId())
+        cuenta.vincularGoogle("u-1", "ana@gmail.com")
+        assertEquals("u-1", cuenta.googleId())
+        assertEquals("ana@gmail.com", cuenta.correoGoogle())
     }
 }

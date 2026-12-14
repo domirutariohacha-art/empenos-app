@@ -1,5 +1,7 @@
 package com.empenos.app.ui.tema
 
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -186,6 +188,7 @@ fun BotonPrincipal(
     modifier: Modifier = Modifier,
     cargando: Boolean = false,
     textoCargando: String = texto,
+    icono: Painter? = null,
 ) {
     Button(
         onClick = alPulsar,
@@ -208,6 +211,16 @@ fun BotonPrincipal(
             Spacer(Modifier.width(10.dp))
             Text(textoCargando, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp))
         } else {
+            if (icono != null) {
+                // Logos de otras marcas (Google) van sobre blanco, sin cambiarles los colores.
+                Box(
+                    Modifier.size(28.dp).background(Marca.Blanco, RoundedCornerShape(2.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(icono, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Text(texto, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp))
         }
     }

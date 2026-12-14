@@ -73,20 +73,37 @@ class RegistroViewModel(
     private val buscarTac: (String) -> ModeloTac? = { null },
 ) {
 
-    suspend fun guardar(datos: DatosRegistro, confirmadoPorUsuario: Boolean = false): ResultadoGuardado =
-        withContext(Dispatchers.IO) {
-            validarCampos(datos)?.let { return@withContext ResultadoGuardado.Error(it) }
-            val fechas = validarFechas(datos.fechaInicio, datos.fechaVencimiento)
-            if (fechas is Resultado.Error) return@withContext ResultadoGuardado.Error(fechas.motivo)
+    /**
+     * Guarda un empeño nuevo o, con [editando], corrige uno que ya existe (mismo número de tiquete).
+     * Al corregir, el IMEI solo se vuelve a consultar si cambió.
+     */
+    suspend fun guardar(
+        datos: DatosRegistro,
+        confirmadoPorUsuario: Boolean = false,
+        editando: Long? = null,
+    ): ResultadoGuardado = withContext(Dispatchers.IO) {
+        validarCampos(datos)?.let { return@withContext ResultadoGuardado.Error(it) }
+        val fechas = validarFechas(datos.fechaInicio, datos.fechaVencimiento)
+        if (fechas is Resultado.Error) return@withContext ResultadoGuardado.Error(fechas.motivo)
 
-            val esCelular = datos.tipo == TIPO_CELULAR
-            var imeiLimpio: String? = null
-            var estado: EstadoImei? = null
-            if (esCelular) {
-                when (val imei = Imei.validar(datos.imei)) {
-                    is ResultadoImei.Invalido -> return@withContext ResultadoGuardado.Error(imei.motivo)
-                    is ResultadoImei.Valido -> imeiLimpio = imei.imei
-                }
+        val anterior = editando?.let { id ->
+            val empeno = empenoDao.porId(id)?.takeIf { it.estado == ESTADO_ACTIVO }
+            val articulo = empeno?.let { articuloDao.porId(it.articuloId) }
+            if (empeno == null || articulo == null) {
+                return@withContext ResultadoGuardado.Error("Ese empeño ya no existe")
+            }
+            empeno to articulo
+        }
+
+        val esCelular = datos.tipo == TIPO_CELULAR
+        var imeiLimpio: String? = null
+        var estado: EstadoImei? = null
+        if (esCelular) {
+            when (val imei = Imei.validar(datos.imei)) {
+                is ResultadoImei.Invalido -> return@withContext ResultadoGuardado.Error(imei.motivo)
+                is ResultadoImei.Valido -> imeiLimpio = imei.imei
+            }
+            if (imeiLimpio != anterior?.second?.imei) {
                 val consulta = consultaRemota.consultar(imeiLimpio!!)
                 val bloqueado = consulta is EstadoImei.Robado || consulta is EstadoImei.BloqueadoPorMora
                 if (bloqueado && !confirmadoPorUsuario) {
@@ -94,50 +111,94 @@ class RegistroViewModel(
                 }
                 estado = consulta
             }
-
-            val momento = ahora()
-            val clienteId = guardarCliente(datos)
-            val marca = normalizarMarca(datos.marca, datos.tipo, articuloDao.marcasUsadas(datos.tipo))
-            val articuloId = articuloDao.insertar(
-                ArticuloEntidad(
-                    tipo = datos.tipo,
-                    marca = marca,
-                    modelo = datos.modelo,
-                    imei = imeiLimpio,
-                    metodoImei = if (esCelular) datos.metodoImei else METODO_NINGUNO,
-                    valorAvaluo = datos.valorAvaluo,
-                    tipoBloqueo = TIPO_BLOQUEO_NINGUNO,
-                    patronCifrado = null,
-                    patronIv = null,
-                    creadoEn = momento,
-                )
-            )
-            if (imeiLimpio != null && estado != null) {
-                val quienConfirma = if (confirmadoPorUsuario && estado is EstadoImei.Robado ||
-                    confirmadoPorUsuario && estado is EstadoImei.BloqueadoPorMora
-                ) CONFIRMADO_POR_USUARIO else CONSULTA_AUTOMATICA
-                consultaDao.insertar(
-                    ConsultaImeiEntidad(
-                        imei = imeiLimpio,
-                        estado = etiqueta(estado),
-                        fechaHora = momento,
-                        consultadoPor = quienConfirma,
-                        metodoImei = datos.metodoImei,
-                    )
-                )
-            }
-            val empenoId = empenoDao.insertar(
-                EmpenoEntidad(
-                    articuloId = articuloId,
-                    clienteId = clienteId,
-                    monto = datos.monto,
-                    fechaInicio = datos.fechaInicio.aMillis(),
-                    fechaVencimiento = datos.fechaVencimiento.aMillis(),
-                    estado = ESTADO_ACTIVO,
-                )
-            )
-            ResultadoGuardado.Guardado(empenoId)
         }
+
+        val momento = ahora()
+        val clienteId = guardarCliente(datos)
+        val marca = normalizarMarca(datos.marca, datos.tipo, articuloDao.marcasUsadas(datos.tipo))
+        val articulo = ArticuloEntidad(
+            tipo = datos.tipo,
+            marca = marca,
+            modelo = datos.modelo,
+            imei = imeiLimpio,
+            metodoImei = if (esCelular) datos.metodoImei else METODO_NINGUNO,
+            valorAvaluo = datos.valorAvaluo,
+            tipoBloqueo = TIPO_BLOQUEO_NINGUNO,
+            patronCifrado = null,
+            patronIv = null,
+            creadoEn = momento,
+        )
+        val articuloId = if (anterior == null) {
+            articuloDao.insertar(articulo)
+        } else {
+            val viejo = anterior.second
+            articuloDao.actualizar(
+                articulo.copy(
+                    id = viejo.id,
+                    tipoBloqueo = viejo.tipoBloqueo,
+                    patronCifrado = viejo.patronCifrado,
+                    patronIv = viejo.patronIv,
+                    creadoEn = viejo.creadoEn,
+                )
+            )
+            viejo.id
+        }
+        if (imeiLimpio != null && estado != null) {
+            val quienConfirma = if (confirmadoPorUsuario && estado is EstadoImei.Robado ||
+                confirmadoPorUsuario && estado is EstadoImei.BloqueadoPorMora
+            ) CONFIRMADO_POR_USUARIO else CONSULTA_AUTOMATICA
+            consultaDao.insertar(
+                ConsultaImeiEntidad(
+                    imei = imeiLimpio,
+                    estado = etiqueta(estado),
+                    fechaHora = momento,
+                    consultadoPor = quienConfirma,
+                    metodoImei = datos.metodoImei,
+                )
+            )
+        }
+        val empeno = EmpenoEntidad(
+            articuloId = articuloId,
+            clienteId = clienteId,
+            monto = datos.monto,
+            fechaInicio = datos.fechaInicio.aMillis(),
+            fechaVencimiento = datos.fechaVencimiento.aMillis(),
+            estado = ESTADO_ACTIVO,
+        )
+        val empenoId = if (anterior == null) {
+            empenoDao.insertar(empeno)
+        } else {
+            empenoDao.actualizar(empeno.copy(id = anterior.first.id))
+            anterior.first.id
+        }
+        ResultadoGuardado.Guardado(empenoId)
+    }
+
+    /** Los datos de un empeño activo, para llenar el formulario al corregirlo. Null si no existe o se eliminó. */
+    suspend fun cargar(id: Long): DatosRegistro? = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(id)?.takeIf { it.estado == ESTADO_ACTIVO } ?: return@withContext null
+        val articulo = articuloDao.porId(empeno.articuloId) ?: return@withContext null
+        val cliente = clienteDao.porId(empeno.clienteId) ?: return@withContext null
+        DatosRegistro(
+            tipo = articulo.tipo,
+            marca = articulo.marca,
+            modelo = articulo.modelo,
+            imei = articulo.imei.orEmpty(),
+            metodoImei = if (articulo.metodoImei == METODO_NINGUNO) "MANUAL" else articulo.metodoImei,
+            valorAvaluo = articulo.valorAvaluo,
+            nombreCliente = cliente.nombre,
+            cedula = cliente.cedula,
+            telefono = cliente.telefono,
+            monto = empeno.monto,
+            fechaInicio = empeno.fechaInicio.aFecha(),
+            fechaVencimiento = empeno.fechaVencimiento.aFecha(),
+        )
+    }
+
+    /** Saca el empeño de la lista. No se borra: queda ANULADO para poder deshacer. */
+    suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ANULADO) }
+
+    suspend fun deshacerEliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ACTIVO) }
 
     /** Si la cédula ya existe, devuelve el cliente con su historial; si no, null. */
     suspend fun buscarCliente(cedula: String): ClienteConocido? = withContext(Dispatchers.IO) {
@@ -211,11 +272,14 @@ class RegistroViewModel(
     private fun LocalDate.aMillis(): Long =
         atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    private fun Long.aFecha(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
+
     companion object {
         const val TIPO_CELULAR = "CELULAR"
         private const val METODO_NINGUNO = "NINGUNO"
         private const val TIPO_BLOQUEO_NINGUNO = "NINGUNO"
         private const val ESTADO_ACTIVO = "ACTIVO"
+        private const val ESTADO_ANULADO = "ANULADO"
         private const val CONSULTA_AUTOMATICA = "APP"
         private const val CONFIRMADO_POR_USUARIO = "CONFIRMADO_POR_USUARIO"
     }

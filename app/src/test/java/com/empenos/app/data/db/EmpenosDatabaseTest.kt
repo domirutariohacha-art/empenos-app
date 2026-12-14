@@ -54,6 +54,23 @@ class EmpenosDatabaseTest {
         assertEquals("LIMPIO", ultima?.estado)
     }
 
+    @Test
+    fun `un empeno anulado no sale en la lista y al editarlo se guardan los cambios`() {
+        val clienteId = db.clienteDao().insertar(ClienteEntidad(nombre = "Ana", cedula = "123", telefono = ""))
+        val articuloId = db.articuloDao().insertar(articuloDePrueba(imei = "490154203237518"))
+        val id = db.empenoDao().insertar(
+            EmpenoEntidad(articuloId = articuloId, clienteId = clienteId, monto = 100, fechaInicio = 0, fechaVencimiento = 1, estado = "ACTIVO")
+        )
+        db.empenoDao().actualizar(db.empenoDao().porId(id)!!.copy(monto = 200))
+        db.articuloDao().actualizar(db.articuloDao().porId(articuloId)!!.copy(modelo = "A15"))
+        assertEquals(200L, db.listaDao().activos().single().monto)
+        assertEquals("A15", db.listaDao().activos().single().modelo)
+        assertEquals("Ana", db.clienteDao().porId(clienteId)?.nombre)
+
+        db.empenoDao().cambiarEstado(id, "ANULADO")
+        assertEquals(0, db.listaDao().activos().size)
+    }
+
     private fun articuloDePrueba(imei: String) = ArticuloEntidad(
         tipo = "CELULAR",
         marca = "Samsung",

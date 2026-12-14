@@ -1,5 +1,6 @@
 package com.empenos.app.ui.tema
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -101,14 +102,21 @@ fun TituloSeccion(texto: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+fun Tarjeta(
+    modifier: Modifier = Modifier,
+    alTocar: (() -> Unit)? = null,
+    etiquetaToque: String? = null,
+    contenido: @Composable ColumnScope.() -> Unit,
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = Redondeo,
         color = Marca.Blanco,
         shadowElevation = 2.dp,
     ) {
-        Column(modifier = Modifier.padding(16.dp), content = contenido)
+        // El toque va dentro de la Surface para que el efecto quede con las esquinas redondeadas y no corte la sombra.
+        val tocable = if (alTocar != null) Modifier.clickable(onClickLabel = etiquetaToque, onClick = alTocar) else Modifier
+        Column(modifier = tocable.padding(16.dp), content = contenido)
     }
 }
 

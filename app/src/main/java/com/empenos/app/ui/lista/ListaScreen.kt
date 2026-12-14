@@ -65,6 +65,8 @@ fun ListaScreen(
     viewModel: ListaViewModel,
     alIrARegistro: () -> Unit,
     modifier: Modifier = Modifier,
+    alEditar: (Long) -> Unit = {},
+    version: Int = 0,
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
     var cargado by remember { mutableStateOf(false) }
@@ -85,7 +87,8 @@ fun ListaScreen(
     val delTipo = filtrarEmpenos(filas, filtroTipo, alerta = null)
     val visibles = filtrarEmpenos(filas, filtroTipo, filtroAlerta)
 
-    LaunchedEffect(busqueda) {
+    // "version" cambia al deshacer un eliminado, para que la lista se vuelva a leer.
+    LaunchedEffect(busqueda, version) {
         viewModel.cargar(busqueda)
         cargado = true
     }
@@ -167,7 +170,7 @@ fun ListaScreen(
                     alAccion = { filtroTipo = null; filtroAlerta = null },
                 )
             }
-            else -> items(visibles, key = { it.id }) { fila -> TarjetaEmpeno(fila, hoy) }
+            else -> items(visibles, key = { it.id }) { fila -> TarjetaEmpeno(fila, hoy) { alEditar(fila.id) } }
         }
     }
 }
@@ -196,7 +199,7 @@ private fun Resumen(alertas: List<Alerta>, elegida: Alerta?, alTocar: (Alerta) -
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (elegida == null) "Toca una cifra para ver solo esos." else "Toca la cifra otra vez para ver todos.",
+            if (elegida == null) "Toca una cifra para ver solo esos, o un empeño para corregirlo." else "Toca la cifra otra vez para ver todos.",
             style = MaterialTheme.typography.bodySmall,
             color = Marca.Suave,
             modifier = Modifier.fillMaxWidth(),
@@ -223,7 +226,7 @@ private fun Cifra(texto: String, valor: Int, color: Color, elegida: Boolean, mod
 }
 
 @Composable
-private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate) {
+private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit) {
     val colorEstado = when (fila.alerta) {
         Alerta.VENCIDO -> Marca.ErrorTexto
         Alerta.PROXIMO_VENCIMIENTO -> Marca.AvisoTexto
@@ -234,7 +237,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate) {
         .filter { it.isNotBlank() }
         .joinToString(" · ")
 
-    Tarjeta {
+    Tarjeta(alTocar = alTocar, etiquetaToque = "Corregir o eliminar") {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(

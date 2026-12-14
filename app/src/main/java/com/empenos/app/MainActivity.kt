@@ -51,6 +51,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -222,7 +223,15 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBlo
     // Pestañas visitadas, para que atrás vuelva a la anterior. Se guarda como texto para sobrevivir a giros.
     var historialTexto by rememberSaveable { mutableStateOf("") }
     val historial = historialTexto.split(",").filter { it.isNotEmpty() }.map { Pantalla.valueOf(it) }
+    // Empeño que se está corrigiendo (se abre desde la lista); null si no se corrige ninguno.
+    var editando by rememberSaveable { mutableStateOf<Long?>(null) }
+    var versionLista by remember { mutableIntStateOf(0) }
+    fun cerrarEdicion() {
+        editando?.let { estados.removeState("EDITAR-$it") }
+        editando = null
+    }
     fun cambiar(nueva: Pantalla) {
+        cerrarEdicion()
         historialTexto = irA(historial, pantalla, nueva).joinToString(",") { it.name }
         pantalla = nueva
     }
@@ -242,6 +251,9 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBlo
             salirPendiente = false
         }
     }
+
+    // Va después de los otros: mientras se corrige, atrás vuelve a la lista sin guardar.
+    BackHandler(enabled = editando != null) { cerrarEdicion() }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -269,7 +281,38 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBlo
                 .consumeWindowInsets(margenes)
                 .imePadding(),
         ) {
-            estados.SaveableStateProvider(pantalla.name) {
+            val enEdicion = editando
+            if (enEdicion != null) {
+                estados.SaveableStateProvider("EDITAR-$enEdicion") {
+                    RegistroScreen(
+                        viewModel = registro,
+                        editando = enEdicion,
+                        alGuardar = { id ->
+                            cerrarEdicion()
+                            alcance.launch {
+                                avisos.currentSnackbarData?.dismiss()
+                                avisos.showSnackbar("Cambios guardados · tiquete $id", duration = SnackbarDuration.Short)
+                            }
+                        },
+                        alEliminar = { id ->
+                            cerrarEdicion()
+                            alcance.launch {
+                                avisos.currentSnackbarData?.dismiss()
+                                val respuesta = avisos.showSnackbar(
+                                    message = "Empeño eliminado · tiquete $id",
+                                    actionLabel = "Deshacer",
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (respuesta == SnackbarResult.ActionPerformed) {
+                                    registro.deshacerEliminar(id)
+                                    versionLista++
+                                }
+                            }
+                        },
+                        alCancelar = ::cerrarEdicion,
+                    )
+                }
+            } else estados.SaveableStateProvider(pantalla.name) {
             when (pantalla) {
                 Pantalla.REGISTRO -> RegistroScreen(
                     viewModel = registro,
@@ -287,6 +330,8 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBlo
                 Pantalla.LISTA -> ListaScreen(
                     viewModel = lista,
                     alIrARegistro = { cambiar(Pantalla.REGISTRO) },
+                    alEditar = { id -> editando = id },
+                    version = versionLista,
                 )
             }
             }

@@ -51,18 +51,29 @@ class RegistroViewModelTest {
                 return id
             }
             override fun porCedula(cedula: String): ClienteEntidad? = clientes.firstOrNull { it.cedula == cedula }
+            override fun porId(id: Long): ClienteEntidad? = clientes.firstOrNull { it.id == id }
             override fun actualizar(cliente: ClienteEntidad) {
                 clientes[clientes.indexOfFirst { it.id == cliente.id }] = cliente
             }
         },
         articuloDao = object : ArticuloDao {
-            override fun insertar(articulo: ArticuloEntidad): Long { articulos += articulo; return articulos.size.toLong() }
+            override fun insertar(articulo: ArticuloEntidad): Long {
+                articulos += articulo.copy(id = articulos.size + 1L); return articulos.size.toLong()
+            }
+            override fun porId(id: Long): ArticuloEntidad? = articulos.getOrNull(id.toInt() - 1)
+            override fun actualizar(articulo: ArticuloEntidad) { articulos[articulo.id.toInt() - 1] = articulo }
             override fun buscarPorImei(imei: String): ArticuloEntidad? = articulos.firstOrNull { it.imei == imei }
             override fun marcasUsadas(tipo: String): List<String> =
                 articulos.filter { it.tipo == tipo }.map { it.marca }.distinct()
         },
         empenoDao = object : EmpenoDao {
-            override fun insertar(empeno: EmpenoEntidad): Long { empenos += empeno; return empenos.size.toLong() }
+            override fun insertar(empeno: EmpenoEntidad): Long {
+                empenos += empeno.copy(id = empenos.size + 1L); return empenos.size.toLong()
+            }
+            override fun actualizar(empeno: EmpenoEntidad) { empenos[empeno.id.toInt() - 1] = empeno }
+            override fun cambiarEstado(id: Long, estado: String) {
+                empenos[id.toInt() - 1] = empenos[id.toInt() - 1].copy(estado = estado)
+            }
             override fun porId(id: Long): EmpenoEntidad? = empenos.getOrNull(id.toInt() - 1)
             override fun vencimientosActivos(clienteId: Long): List<Long> =
                 empenos.filter { it.clienteId == clienteId && it.estado == "ACTIVO" }.map { it.fechaVencimiento }
@@ -89,6 +100,63 @@ class RegistroViewModelTest {
         valorAvaluo = 400_000, nombreCliente = "Ana", cedula = cedula, telefono = telefono,
         monto = 250_000, fechaInicio = inicio, fechaVencimiento = vencimiento,
     )
+
+    @Test
+    fun `carga un empeno guardado para editarlo`() = runBlocking {
+        vm().guardar(datos())
+        val cargado = vm().cargar(1)!!
+        assertTrue(cargado.marca.equals("Samsung", ignoreCase = true))
+        assertEquals(datos().copy(marca = cargado.marca), cargado)
+    }
+
+    @Test
+    fun `editar cambia los datos sin crear otro empeno`() = runBlocking {
+        vm().guardar(datos())
+        val resultado = vm().guardar(datos().copy(monto = 300_000, modelo = "A15"), editando = 1)
+        assertEquals(ResultadoGuardado.Guardado(1), resultado)
+        assertEquals(1, empenos.size)
+        assertEquals(1, articulos.size)
+        assertEquals(300_000L, empenos[0].monto)
+        assertEquals("A15", articulos[0].modelo)
+        assertEquals("ACTIVO", empenos[0].estado)
+    }
+
+    @Test
+    fun `editar sin cambiar el IMEI no lo vuelve a consultar`() = runBlocking {
+        vm().guardar(datos())
+        val antes = remota.llamadas
+        vm().guardar(datos().copy(monto = 300_000), editando = 1)
+        assertEquals(antes, remota.llamadas)
+        assertEquals(1, consultas.size)
+    }
+
+    @Test
+    fun `editar con un IMEI robado pide confirmacion y no cambia nada`() = runBlocking {
+        vm().guardar(datos())
+        remota.estado = EstadoImei.Robado
+        val resultado = vm().guardar(datos(imei = "356938035643809"), editando = 1)
+        assertEquals(ResultadoGuardado.RequiereConfirmacion(EstadoImei.Robado), resultado)
+        assertEquals("490154203237518", articulos[0].imei)
+    }
+
+    @Test
+    fun `editar con otra cedula pasa el empeno a ese cliente`() = runBlocking {
+        vm().guardar(datos())
+        vm().guardar(datos(cedula = "999").copy(nombreCliente = "Luis"), editando = 1)
+        assertEquals(2, clientes.size)
+        assertEquals(2L, empenos[0].clienteId)
+        assertEquals("Ana", clientes[0].nombre)
+    }
+
+    @Test
+    fun `eliminar lo saca de los activos y deshacer lo devuelve`() = runBlocking {
+        vm().guardar(datos())
+        vm().eliminar(1)
+        assertEquals("ANULADO", empenos[0].estado)
+        assertNull(vm().cargar(1))
+        vm().deshacerEliminar(1)
+        assertEquals("ACTIVO", empenos[0].estado)
+    }
 
     @Test
     fun `no guarda si el IMEI es invalido`() = runBlocking {

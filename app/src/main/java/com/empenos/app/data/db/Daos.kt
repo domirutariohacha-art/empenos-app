@@ -13,6 +13,9 @@ interface ClienteDao {
     @Query("SELECT * FROM clientes WHERE cedula = :cedula LIMIT 1")
     fun porCedula(cedula: String): ClienteEntidad?
 
+    @Query("SELECT * FROM clientes WHERE id = :id")
+    fun porId(id: Long): ClienteEntidad?
+
     @Update
     fun actualizar(cliente: ClienteEntidad)
 }
@@ -21,6 +24,12 @@ interface ClienteDao {
 interface ArticuloDao {
     @Insert
     fun insertar(articulo: ArticuloEntidad): Long
+
+    @Query("SELECT * FROM articulos WHERE id = :id")
+    fun porId(id: Long): ArticuloEntidad?
+
+    @Update
+    fun actualizar(articulo: ArticuloEntidad)
 
     @Query("SELECT * FROM articulos WHERE imei = :imei LIMIT 1")
     fun buscarPorImei(imei: String): ArticuloEntidad?
@@ -37,6 +46,13 @@ interface EmpenoDao {
 
     @Query("SELECT * FROM empenos WHERE id = :id")
     fun porId(id: Long): EmpenoEntidad?
+
+    @Update
+    fun actualizar(empeno: EmpenoEntidad)
+
+    /** Eliminar no borra la fila: la marca ANULADO para poder deshacer y no perder el historial del IMEI. */
+    @Query("UPDATE empenos SET estado = :estado WHERE id = :id")
+    fun cambiarEstado(id: Long, estado: String)
 
     @Query("SELECT fechaVencimiento FROM empenos WHERE clienteId = :clienteId AND estado = 'ACTIVO'")
     fun vencimientosActivos(clienteId: Long): List<Long>

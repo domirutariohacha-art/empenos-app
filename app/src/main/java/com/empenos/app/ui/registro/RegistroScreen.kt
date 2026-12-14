@@ -87,6 +87,9 @@ fun RegistroScreen(
     viewModel: RegistroViewModel,
     alGuardar: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    editando: Long? = null,
+    alEliminar: (Long) -> Unit = {},
+    alCancelar: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -142,6 +145,26 @@ fun RegistroScreen(
         }
     }
     var eligiendoFecha by remember { mutableStateOf<String?>(null) } // "inicio" o "vence"
+
+    // Al corregir un empeño, el formulario se llena una sola vez con lo guardado.
+    var listo by rememberSaveable { mutableStateOf(editando == null) }
+    var confirmarEliminar by remember { mutableStateOf(false) }
+    LaunchedEffect(editando) {
+        if (editando == null || listo) return@LaunchedEffect
+        val guardado = viewModel.cargar(editando)
+        if (guardado == null) {
+            alCancelar()
+            return@LaunchedEffect
+        }
+        tipo = guardado.tipo; marca = guardado.marca; modelo = guardado.modelo
+        imei = guardado.imei; imeiRepetido = guardado.imei; metodoImei = guardado.metodoImei
+        avaluo = guardado.valorAvaluo.toString()
+        cedula = guardado.cedula; nombre = guardado.nombreCliente; telefono = guardado.telefono
+        monto = guardado.monto.toString()
+        inicio = guardado.fechaInicio; vencimiento = guardado.fechaVencimiento
+        listo = true
+    }
+    if (!listo) return
 
     val esCelular = tipo == RegistroViewModel.TIPO_CELULAR
 
@@ -259,8 +282,11 @@ fun RegistroScreen(
         )
         guardando = true
         alcance.launch {
-            when (val resultado = viewModel.guardar(datos, confirmado)) {
-                is ResultadoGuardado.Guardado -> {
+            when (val resultado = viewModel.guardar(datos, confirmado, editando)) {
+                is ResultadoGuardado.Guardado -> if (editando != null) {
+                    foco.clearFocus()
+                    alGuardar(resultado.empenoId)
+                } else {
                     foco.clearFocus()
                     limpiar()
                     guardados++
@@ -281,7 +307,11 @@ fun RegistroScreen(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Nuevo empeño", style = MaterialTheme.typography.titleLarge, color = Marca.GrisOscuro)
+        Text(
+            if (editando == null) "Nuevo empeño" else "Corregir empeño · tiquete $editando",
+            style = MaterialTheme.typography.titleLarge,
+            color = Marca.GrisOscuro,
+        )
 
         Tarjeta {
             TituloSeccion("Artículo")
@@ -359,7 +389,7 @@ fun RegistroScreen(
                 ayuda = if (conocido == null) "Si ya vino antes, sus datos se llenan solos" else null,
                 teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             )
-            conocido?.let { cliente ->
+            conocido?.takeIf { editando == null }?.let { cliente ->
                 AvisoCliente(cliente)
                 Spacer(Modifier.height(12.dp))
             }
@@ -414,11 +444,19 @@ fun RegistroScreen(
             )
         }
         BotonPrincipal(
-            texto = "Guardar empeño",
+            texto = if (editando == null) "Guardar empeño" else "Guardar cambios",
             alPulsar = { intentarGuardar(confirmado = false) },
             cargando = guardando,
             textoCargando = if (esCelular) "Consultando IMEI…" else "Guardando…",
         )
+        if (editando != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = alCancelar, enabled = !guardando) { Text("Cancelar") }
+                TextButton(onClick = { confirmarEliminar = true }, enabled = !guardando) {
+                    Text("Eliminar empeño", color = Marca.ErrorTexto)
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
     }
 
@@ -466,6 +504,31 @@ fun RegistroScreen(
                 }
                 eligiendoFecha = null
             },
+        )
+    }
+
+    if (confirmarEliminar && editando != null) {
+        AlertDialog(
+            onDismissRequest = { confirmarEliminar = false },
+            title = { Text("¿Eliminar este empeño?") },
+            text = {
+                Text(
+                    "Sale de la lista de empeños. Justo después puedes tocar Deshacer si te equivocaste.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarEliminar = false
+                    alcance.launch {
+                        viewModel.eliminar(editando)
+                        alEliminar(editando)
+                    }
+                }) { Text("Eliminar", color = Marca.ErrorTexto) }
+            },
+            dismissButton = { TextButton(onClick = { confirmarEliminar = false }) { Text("Cancelar") } },
+            shape = RoundedCornerShape(5.dp),
+            containerColor = Marca.Blanco,
         )
     }
 

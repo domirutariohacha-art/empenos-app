@@ -19,8 +19,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // El servidor corre en el computador; "adb reverse tcp:3000 tcp:3000" lo pasa por el cable.
+            buildConfigField("String", "SERVER_BASE_URL", "\"http://127.0.0.1:3000/\"")
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "SERVER_BASE_URL", "\"https://servidor-pendiente.example/\"")
         }
     }
 
@@ -31,6 +36,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

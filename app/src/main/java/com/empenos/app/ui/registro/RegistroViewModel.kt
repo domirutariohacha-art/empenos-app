@@ -17,6 +17,8 @@ import com.empenos.app.domain.ResultadoImei
 import com.empenos.app.domain.validarFechas
 import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
+import com.empenos.app.red.LecturaFoto
+import com.empenos.app.red.ResultadoFoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -66,6 +68,7 @@ class RegistroViewModel(
     private val consultaDao: ConsultaDao,
     private val consultaRemota: ConsultaImeiRemota,
     private val ahora: () -> Long = System::currentTimeMillis,
+    private val lecturaFoto: LecturaFoto? = null,
 ) {
 
     suspend fun guardar(datos: DatosRegistro, confirmadoPorUsuario: Boolean = false): ResultadoGuardado =
@@ -153,6 +156,18 @@ class RegistroViewModel(
     /** Marcas ya registradas para un tipo, para las sugerencias del formulario. */
     suspend fun marcasUsadas(tipo: String): List<String> = withContext(Dispatchers.IO) {
         articuloDao.marcasUsadas(tipo)
+    }
+
+    /** Lee la foto del artículo con la IA del servidor y deja la marca escrita como las demás. */
+    suspend fun leerFoto(jpeg: ByteArray, tipo: String): ResultadoFoto {
+        val lectura = lecturaFoto ?: return ResultadoFoto.NoLeido("La lectura de fotos no está disponible")
+        return when (val r = lectura.identificar(jpeg, tipo)) {
+            is ResultadoFoto.NoLeido -> r
+            is ResultadoFoto.Leido -> {
+                val marca = if (r.marca.isBlank()) "" else normalizarMarca(r.marca, tipo, marcasUsadas(tipo))
+                ResultadoFoto.Leido(marca, r.modelo.trim())
+            }
+        }
     }
 
     /** Un cliente por cédula: si ya existe se reutiliza y se actualizan nombre y teléfono. */

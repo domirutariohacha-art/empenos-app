@@ -1,20 +1,32 @@
 import http from "node:http";
 import { validarImei } from "./imei.ts";
 import type { ProveedorImei } from "./proveedor.ts";
+import type { IdentificadorArticulo, TipoArticulo } from "./identificador.ts";
 
 const RUTA = "/imei/consulta";
 const TAMANO_MAXIMO = 1_024;
+const RUTA_FOTO = "/articulo/identificar";
+const TAMANO_MAXIMO_FOTO = 1_500_000; // la app manda la foto reducida (unos 100-300 KB)
+const TIPOS: TipoArticulo[] = ["CELULAR", "MOTO", "BICICLETA"];
 
-/** Servidor HTTP con un único endpoint: POST /imei/consulta { "imei": "..." } → { "estado": "..." }. */
-export function crearServidor(proveedor: ProveedorImei): http.Server {
+/**
+ * Servidor HTTP:
+ * - POST /imei/consulta { "imei": "..." } → { "estado": "..." }
+ * - POST /articulo/identificar { "imagen": base64 JPEG, "tipo": "CELULAR" } → { "marca": "...", "modelo": "..." }
+ *   (si no hay IA configurada responde 503 y la app sigue sin ella)
+ */
+export function crearServidor(proveedor: ProveedorImei, identificador: IdentificadorArticulo | null = null): http.Server {
   return http.createServer(async (req, res) => {
+    if (req.method === "POST" && req.url === RUTA_FOTO) {
+      return identificarArticulo(req, res, identificador);
+    }
     if (req.method !== "POST" || req.url !== RUTA) {
       return enviar(res, 404, { error: "No encontrado" });
     }
 
     let cuerpo: unknown;
     try {
-      cuerpo = JSON.parse(await leerCuerpo(req));
+      cuerpo = JSON.parse(await leerCuerpo(req, TAMANO_MAXIMO));
     } catch {
       return enviar(res, 400, { error: "El cuerpo debe ser JSON válido" });
     }
@@ -39,13 +51,48 @@ export function crearServidor(proveedor: ProveedorImei): http.Server {
   });
 }
 
-function leerCuerpo(req: http.IncomingMessage): Promise<string> {
+async function identificarArticulo(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  identificador: IdentificadorArticulo | null,
+): Promise<void> {
+  if (!identificador) {
+    req.resume();
+    return enviar(res, 503, { error: "La lectura de fotos no está activada en el servidor" });
+  }
+
+  let cuerpo: { imagen?: unknown; tipo?: unknown };
+  try {
+    cuerpo = JSON.parse(await leerCuerpo(req, TAMANO_MAXIMO_FOTO)) as typeof cuerpo;
+  } catch {
+    return enviar(res, 400, { error: "El cuerpo debe ser JSON válido y no pasar de 1,5 MB" });
+  }
+
+  const tipo = cuerpo?.tipo;
+  if (typeof tipo !== "string" || !TIPOS.includes(tipo as TipoArticulo)) {
+    return enviar(res, 400, { error: "Tipo de artículo no válido" });
+  }
+  const imagen = cuerpo.imagen;
+  if (typeof imagen !== "string" || imagen.length < 100 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imagen)) {
+    return enviar(res, 400, { error: "La imagen debe venir en base64" });
+  }
+
+  try {
+    const articulo = await identificador.identificar(imagen, tipo as TipoArticulo);
+    return enviar(res, 200, articulo);
+  } catch {
+    // Sin detalle: el error puede traer datos de NVIDIA o de la clave.
+    return enviar(res, 502, { error: "No se pudo leer la foto" });
+  }
+}
+
+function leerCuerpo(req: http.IncomingMessage, tamanoMaximo: number): Promise<string> {
   return new Promise((resolver, rechazar) => {
     let datos = "";
     let tamano = 0;
     req.on("data", (trozo: Buffer) => {
       tamano += trozo.length;
-      if (tamano > TAMANO_MAXIMO) {
+      if (tamano > tamanoMaximo) {
         rechazar(new Error("Cuerpo demasiado grande"));
         req.destroy();
         return;

@@ -10,6 +10,7 @@ import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
 import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
+import com.empenos.app.red.ResultadoFoto
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,6 +30,7 @@ class RegistroViewModelTest {
 
     private val inicio = LocalDate.of(2026, 12, 13)
     private val vencimiento = LocalDate.of(2027, 1, 13)
+    private var foto: ResultadoFoto = ResultadoFoto.Leido("", "")
     private var ahora = inicio.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Before
@@ -71,6 +73,7 @@ class RegistroViewModelTest {
         },
         consultaRemota = remota,
         ahora = { ahora },
+        lecturaFoto = { _, _ -> foto },
     )
 
     private fun datos(
@@ -207,6 +210,26 @@ class RegistroViewModelTest {
     fun `guarda la marca bien escrita`() = runBlocking {
         vm().guardar(datos(marca = "samsung "))
         assertEquals("Samsung", articulos.single().marca)
+    }
+
+    @Test
+    fun `la foto deja la marca bien escrita y el modelo como viene`() = runBlocking {
+        foto = ResultadoFoto.Leido("SAMSUNG", "Galaxy A15")
+        assertEquals(ResultadoFoto.Leido("Samsung", "Galaxy A15"), vm().leerFoto(ByteArray(10), "CELULAR"))
+    }
+
+    @Test
+    fun `la foto usa como se escribio antes una marca ya registrada`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = "", marca = "Kymco"))
+        foto = ResultadoFoto.Leido("KYMCO", "")
+        assertEquals(ResultadoFoto.Leido("Kymco", ""), vm.leerFoto(ByteArray(10), "MOTO"))
+    }
+
+    @Test
+    fun `si la foto no se pudo leer lo devuelve igual`() = runBlocking {
+        foto = ResultadoFoto.NoLeido("Sin conexión")
+        assertEquals(ResultadoFoto.NoLeido("Sin conexión"), vm().leerFoto(ByteArray(10), "CELULAR"))
     }
 
     private class FakeConsulta(var estado: EstadoImei) : ConsultaImeiRemota {

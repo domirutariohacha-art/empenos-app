@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.empenos.app.data.db.EmpenosDatabase
+import com.empenos.app.red.ClienteFoto
 import com.empenos.app.red.ClienteImei
 import com.empenos.app.ui.lista.ListaScreen
 import com.empenos.app.ui.lista.ListaViewModel
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
                         empenoDao = base.empenoDao(),
                         consultaDao = base.consultaDao(),
                         consultaRemota = ClienteImei(AppConfig.SERVER_BASE_URL),
+                        lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL),
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }

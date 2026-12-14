@@ -7,6 +7,7 @@ package com.empenos.app
 object AppConfig {
     const val APP_NAME: String = "Empeños"
     const val PACKAGE: String = "com.empenos.app"
-    // Servidor propio que consulta el proveedor de IMEI. Pendiente definir la URL real.
-    const val SERVER_BASE_URL: String = "https://servidor-pendiente.example/"
+    // Servidor propio (IMEI y lectura de fotos). Se define en app/build.gradle.kts:
+    // en pruebas apunta al computador por el cable USB; la URL real está pendiente.
+    val SERVER_BASE_URL: String = BuildConfig.SERVER_BASE_URL
 }

@@ -52,8 +52,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.empenos.app.domain.sugerirMarcas
 import com.empenos.app.red.EstadoImei
+import com.empenos.app.red.ResultadoFoto
 import com.empenos.app.ui.fechaCorta
 import com.empenos.app.ui.formatoPesos
 import com.empenos.app.ui.nombreTipo
@@ -65,8 +67,11 @@ import com.empenos.app.ui.tema.MilesConPuntos
 import com.empenos.app.ui.tema.SelectorOpciones
 import com.empenos.app.ui.tema.Tarjeta
 import com.empenos.app.ui.tema.TituloSeccion
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -163,7 +168,40 @@ fun RegistroScreen(
         if (!concedido) errorGeneral = "Sin permiso de cámara no se puede escanear. Escribe el IMEI a mano."
     }
 
+    // Foto del artículo: el servidor le pregunta a la IA la marca y el modelo.
+    var leyendoFoto by remember { mutableStateOf(false) }
+    var avisoFoto by remember { mutableStateOf<AvisoFoto?>(null) }
+    val archivoFoto = remember { File(contexto.cacheDir, "fotos").apply { mkdirs() }.resolve("articulo.jpg") }
+    val uriFoto = remember { FileProvider.getUriForFile(contexto, "${contexto.packageName}.fotos", archivoFoto) }
+    val tomarFoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tomada ->
+        if (!tomada) return@rememberLauncherForActivityResult
+        leyendoFoto = true
+        avisoFoto = null
+        alcance.launch {
+            val jpeg = withContext(Dispatchers.IO) { fotoReducida(contexto, uriFoto).also { archivoFoto.delete() } }
+            val resultado = if (jpeg == null) ResultadoFoto.NoLeido("No se pudo abrir la foto") else viewModel.leerFoto(jpeg, tipo)
+            avisoFoto = when {
+                resultado is ResultadoFoto.NoLeido ->
+                    AvisoFoto("No se pudo leer la foto (${resultado.motivo.lowercase()}). Escribe la marca y el modelo.", true)
+                resultado is ResultadoFoto.Leido && resultado.marca.isBlank() && resultado.modelo.isBlank() ->
+                    AvisoFoto("No se reconoció la marca en la foto. Prueba otra más cerca o escríbela.", true)
+                else -> {
+                    resultado as ResultadoFoto.Leido
+                    if (resultado.marca.isNotBlank()) marca = resultado.marca
+                    if (resultado.modelo.isNotBlank()) modelo = resultado.modelo
+                    AvisoFoto("Leído de la foto. Revisa que esté bien antes de guardar.", false)
+                }
+            }
+            leyendoFoto = false
+        }
+    }
+    val permisoFoto = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+        if (concedido) tomarFoto.launch(uriFoto)
+        else avisoFoto = AvisoFoto("Sin permiso de cámara no se puede tomar la foto.", true)
+    }
+
     fun limpiar() {
+        avisoFoto = null
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
         nombre = ""; cedula = ""; telefono = ""; monto = ""
         inicio = LocalDate.now(); vencimiento = LocalDate.now().plusDays(30)
@@ -226,7 +264,13 @@ fun RegistroScreen(
             TituloSeccion("Artículo")
             Spacer(Modifier.height(12.dp))
             SelectorOpciones(TIPOS, tipo, { tipo = it }, texto = ::nombreTipo)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
+            BotonFoto(leyendoFoto, avisoFoto) {
+                val tienePermiso = ContextCompat.checkSelfPermission(contexto, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (tienePermiso) tomarFoto.launch(uriFoto) else permisoFoto.launch(Manifest.permission.CAMERA)
+            }
+            Spacer(Modifier.height(8.dp))
             Campo(
                 marca, { marca = it }, "Marca", error = errorMarca,
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),

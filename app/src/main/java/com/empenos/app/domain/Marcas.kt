@@ -29,10 +29,14 @@ private fun clave(texto: String): String =
 /**
  * Sugerencias para el campo de marca: primero las que ya se han usado en este tipo,
  * luego las del catálogo. Las que empiezan por lo escrito van antes que las que solo lo contienen.
+ * Sin nada escrito solo se muestran marcas del catálogo, para que una palabra mal puesta antes
+ * (por ejemplo "tecnología") no salga de primera; las demás aparecen al empezar a escribirlas.
  */
 fun sugerirMarcas(tipo: String, escrito: String, usadas: List<String>): List<String> {
     val buscado = clave(escrito)
-    val todas = (usadas + CATALOGO[tipo].orEmpty())
+    val catalogo = CATALOGO[tipo].orEmpty()
+    val usadasVisibles = if (buscado.isEmpty()) usadas.filter { u -> catalogo.any { clave(it) == clave(u) } } else usadas
+    val todas = (usadasVisibles + catalogo)
         .filter { it.isNotBlank() }
         .distinctBy { clave(it) }
     if (todas.any { clave(it) == buscado }) return emptyList()

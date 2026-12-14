@@ -26,6 +26,18 @@ class MarcasTest {
     }
 
     @Test
+    fun `sin escribir nada no sugiere palabras usadas que no son marcas conocidas`() {
+        val sugerencias = sugerirMarcas("CELULAR", "", usadas = listOf("tecnología", "Tecno"))
+        assertEquals("Tecno", sugerencias.first())
+        assertTrue("tecnología" !in sugerencias)
+    }
+
+    @Test
+    fun `una marca usada fuera del catalogo sale cuando se empieza a escribir`() {
+        assertEquals("Ñapa Bikes", sugerirMarcas("BICICLETA", "ña", usadas = listOf("Ñapa Bikes")).first())
+    }
+
+    @Test
     fun `ignora mayusculas y tildes al buscar`() {
         assertEquals("Huawei", sugerirMarcas("CELULAR", "HUA", usadas = emptyList()).first())
         assertEquals("Ñapa Bikes", sugerirMarcas("BICICLETA", "napa", usadas = listOf("Ñapa Bikes")).first())

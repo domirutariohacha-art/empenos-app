@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -69,13 +70,16 @@ fun ListaScreen(
     var cargado by remember { mutableStateOf(false) }
     val filas by viewModel.empenos.collectAsState()
     val foco = LocalFocusManager.current
+    val teclado = LocalSoftwareKeyboardController.current
     val hoy = LocalDate.now()
     var filtroTipo by rememberSaveable { mutableStateOf<String?>(null) }
     var filtroAlerta by rememberSaveable { mutableStateOf<Alerta?>(null) }
     // Con búsqueda o filtros puestos, atrás primero los quita y muestra todo.
     BackHandler(enabled = busqueda.isNotEmpty() || filtroTipo != null || filtroAlerta != null) {
+        // Primero se suelta el campo y se esconde el teclado; si no, el teclado vuelve a salir y otro atrás se pierde.
+        foco.clearFocus(force = true)
+        teclado?.hide()
         busqueda = ""; filtroTipo = null; filtroAlerta = null
-        foco.clearFocus()
     }
     // Las cifras del resumen cuentan según el tipo elegido; la lista además aplica el estado.
     val delTipo = filtrarEmpenos(filas, filtroTipo, alerta = null)

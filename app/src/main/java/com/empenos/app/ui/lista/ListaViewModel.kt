@@ -21,6 +21,8 @@ data class FilaEmpeno(
     val nombreCliente: String,
     val cedula: String,
     val imei: String?,
+    val monto: Long = 0,
+    val tipo: String = "",
 )
 
 /**
@@ -53,6 +55,8 @@ class ListaViewModel(
             nombreCliente = nombreCliente,
             cedula = cedula,
             imei = imei,
+            monto = monto,
+            tipo = tipo,
         )
     }
 

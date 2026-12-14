@@ -50,6 +50,15 @@ class ListaViewModelTest {
     }
 
     @Test
+    fun `incluye el monto prestado y el tipo de articulo`() = runBlocking {
+        val vm = vm()
+        vm.cargar()
+        val vencido = vm.empenos.value.first()
+        assertEquals(80_000L, vencido.monto)
+        assertEquals("MOTO", vencido.tipo)
+    }
+
+    @Test
     fun `describe el articulo con tipo, marca y modelo`() = runBlocking {
         val vm = vm()
         vm.cargar()

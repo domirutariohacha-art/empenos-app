@@ -6,7 +6,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="Empeños"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="EmpeñosApp"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

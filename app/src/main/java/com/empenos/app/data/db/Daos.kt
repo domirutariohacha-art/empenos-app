@@ -3,11 +3,18 @@ package com.empenos.app.data.db
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
+import androidx.room3.Update
 
 @Dao
 interface ClienteDao {
     @Insert
     fun insertar(cliente: ClienteEntidad): Long
+
+    @Query("SELECT * FROM clientes WHERE cedula = :cedula LIMIT 1")
+    fun porCedula(cedula: String): ClienteEntidad?
+
+    @Update
+    fun actualizar(cliente: ClienteEntidad)
 }
 
 @Dao
@@ -17,6 +24,10 @@ interface ArticuloDao {
 
     @Query("SELECT * FROM articulos WHERE imei = :imei LIMIT 1")
     fun buscarPorImei(imei: String): ArticuloEntidad?
+
+    /** Marcas ya registradas en un tipo, de la más usada a la menos usada. */
+    @Query("SELECT marca FROM articulos WHERE tipo = :tipo GROUP BY marca ORDER BY COUNT(*) DESC")
+    fun marcasUsadas(tipo: String): List<String>
 }
 
 @Dao
@@ -26,6 +37,12 @@ interface EmpenoDao {
 
     @Query("SELECT * FROM empenos WHERE id = :id")
     fun porId(id: Long): EmpenoEntidad?
+
+    @Query("SELECT fechaVencimiento FROM empenos WHERE clienteId = :clienteId AND estado = 'ACTIVO'")
+    fun vencimientosActivos(clienteId: Long): List<Long>
+
+    @Query("SELECT COUNT(*) FROM empenos WHERE clienteId = :clienteId")
+    fun totalPorCliente(clienteId: Long): Int
 }
 
 @Dao

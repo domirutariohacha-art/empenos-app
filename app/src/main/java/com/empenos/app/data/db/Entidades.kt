@@ -1,9 +1,11 @@
 package com.empenos.app.data.db
 
 import androidx.room3.Entity
+import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
-@Entity(tableName = "clientes")
+/** La cédula es única: un cliente que vuelve es el mismo registro. */
+@Entity(tableName = "clientes", indices = [Index(value = ["cedula"], unique = true)])
 data class ClienteEntidad(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val nombre: String,

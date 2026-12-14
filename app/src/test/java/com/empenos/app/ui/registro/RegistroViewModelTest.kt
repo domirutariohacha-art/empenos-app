@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
 
 class RegistroViewModelTest {
 
@@ -28,6 +29,7 @@ class RegistroViewModelTest {
 
     private val inicio = LocalDate.of(2026, 12, 13)
     private val vencimiento = LocalDate.of(2027, 1, 13)
+    private var ahora = inicio.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Before
     fun preparar() {
@@ -40,31 +42,46 @@ class RegistroViewModelTest {
 
     private fun vm() = RegistroViewModel(
         clienteDao = object : ClienteDao {
-            override fun insertar(cliente: ClienteEntidad): Long { clientes += cliente; return clientes.size.toLong() }
+            override fun insertar(cliente: ClienteEntidad): Long {
+                val id = clientes.size + 1L
+                clientes += cliente.copy(id = id)
+                return id
+            }
+            override fun porCedula(cedula: String): ClienteEntidad? = clientes.firstOrNull { it.cedula == cedula }
+            override fun actualizar(cliente: ClienteEntidad) {
+                clientes[clientes.indexOfFirst { it.id == cliente.id }] = cliente
+            }
         },
         articuloDao = object : ArticuloDao {
             override fun insertar(articulo: ArticuloEntidad): Long { articulos += articulo; return articulos.size.toLong() }
             override fun buscarPorImei(imei: String): ArticuloEntidad? = articulos.firstOrNull { it.imei == imei }
+            override fun marcasUsadas(tipo: String): List<String> =
+                articulos.filter { it.tipo == tipo }.map { it.marca }.distinct()
         },
         empenoDao = object : EmpenoDao {
             override fun insertar(empeno: EmpenoEntidad): Long { empenos += empeno; return empenos.size.toLong() }
             override fun porId(id: Long): EmpenoEntidad? = empenos.getOrNull(id.toInt() - 1)
+            override fun vencimientosActivos(clienteId: Long): List<Long> =
+                empenos.filter { it.clienteId == clienteId && it.estado == "ACTIVO" }.map { it.fechaVencimiento }
+            override fun totalPorCliente(clienteId: Long): Int = empenos.count { it.clienteId == clienteId }
         },
         consultaDao = object : ConsultaDao {
             override fun insertar(consulta: ConsultaImeiEntidad): Long { consultas += consulta; return consultas.size.toLong() }
             override fun ultimaPorImei(imei: String): ConsultaImeiEntidad? = consultas.lastOrNull { it.imei == imei }
         },
         consultaRemota = remota,
-        ahora = { 1_000L },
+        ahora = { ahora },
     )
 
     private fun datos(
         tipo: String = "CELULAR",
         imei: String = "490154203237518",
         marca: String = "Samsung",
+        cedula: String = "123",
+        telefono: String = "300",
     ) = DatosRegistro(
         tipo = tipo, marca = marca, modelo = "A14", imei = imei, metodoImei = "ESCANEADO",
-        valorAvaluo = 400_000, nombreCliente = "Ana", cedula = "123", telefono = "300",
+        valorAvaluo = 400_000, nombreCliente = "Ana", cedula = cedula, telefono = telefono,
         monto = 250_000, fechaInicio = inicio, fechaVencimiento = vencimiento,
     )
 
@@ -128,6 +145,68 @@ class RegistroViewModelTest {
     @Test
     fun `rechaza marca vacia`() = runBlocking {
         assertTrue(vm().guardar(datos(marca = " ")) is ResultadoGuardado.Error)
+    }
+
+    @Test
+    fun `si la cedula ya existe usa el mismo cliente`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = ""))
+        vm.guardar(datos(tipo = "MOTO", imei = ""))
+        assertEquals(1, clientes.size)
+        assertEquals(listOf(1L, 1L), empenos.map { it.clienteId })
+    }
+
+    @Test
+    fun `actualiza el telefono de un cliente que ya vino`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = "", telefono = "300"))
+        vm.guardar(datos(tipo = "MOTO", imei = "", telefono = "3105550000"))
+        assertEquals("3105550000", clientes.single().telefono)
+    }
+
+    @Test
+    fun `un telefono vacio no borra el que ya tenia`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = "", telefono = "300"))
+        vm.guardar(datos(tipo = "MOTO", imei = "", telefono = ""))
+        assertEquals("300", clientes.single().telefono)
+    }
+
+    @Test
+    fun `busca un cliente conocido con su historial`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = ""))
+        // Un segundo empeño que ya venció: se guarda con fechas pasadas.
+        vm.guardar(
+            datos(tipo = "MOTO", imei = "").copy(
+                fechaInicio = inicio.minusDays(40),
+                fechaVencimiento = inicio.minusDays(10),
+            )
+        )
+        val conocido = vm.buscarCliente("123")!!
+        assertEquals("Ana", conocido.nombre)
+        assertEquals("300", conocido.telefono)
+        assertEquals(2, conocido.activos)
+        assertEquals(1, conocido.vencidos)
+        assertEquals(2, conocido.total)
+    }
+
+    @Test
+    fun `una cedula nueva no es cliente conocido`() = runBlocking {
+        assertNull(vm().buscarCliente("999"))
+    }
+
+    @Test
+    fun `las marcas usadas salen en las sugerencias`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = "", marca = "Kymco"))
+        assertEquals("Kymco", vm.marcasUsadas("MOTO").first())
+    }
+
+    @Test
+    fun `guarda la marca bien escrita`() = runBlocking {
+        vm().guardar(datos(marca = "samsung "))
+        assertEquals("Samsung", articulos.single().marca)
     }
 
     private class FakeConsulta(var estado: EstadoImei) : ConsultaImeiRemota {

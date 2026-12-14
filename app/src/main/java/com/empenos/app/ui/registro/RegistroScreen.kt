@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,13 +34,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import com.empenos.app.domain.sugerirMarcas
 import com.empenos.app.red.EstadoImei
 import com.empenos.app.ui.fechaCorta
 import com.empenos.app.ui.formatoPesos
@@ -58,6 +65,7 @@ import com.empenos.app.ui.tema.MilesConPuntos
 import com.empenos.app.ui.tema.SelectorOpciones
 import com.empenos.app.ui.tema.Tarjeta
 import com.empenos.app.ui.tema.TituloSeccion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -97,6 +105,31 @@ fun RegistroScreen(
     var errorGeneral by remember { mutableStateOf<String?>(null) }
     var pedirConfirmacion by remember { mutableStateOf<EstadoImei?>(null) }
     var escaneando by remember { mutableStateOf(false) }
+
+    // Marcas ya registradas de este tipo; se recargan al cambiar de tipo o después de guardar.
+    var guardados by remember { mutableIntStateOf(0) }
+    var usadas by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(tipo, guardados) { usadas = viewModel.marcasUsadas(tipo) }
+
+    // Cliente que ya vino: se busca al escribir la cédula.
+    var conocido by remember { mutableStateOf<ClienteConocido?>(null) }
+    var llenadoCon by remember { mutableStateOf<String?>(null) } // cédula con la que se llenaron los datos
+    LaunchedEffect(cedula) {
+        if (llenadoCon != null && cedula != llenadoCon) {
+            // Cambió la cédula: se quitan los datos que se habían llenado solos.
+            nombre = ""; telefono = ""; llenadoCon = null
+        }
+        conocido = null
+        if (cedula.length < 5) return@LaunchedEffect
+        delay(350) // espera a que termine de escribir
+        val encontrado = viewModel.buscarCliente(cedula) ?: return@LaunchedEffect
+        conocido = encontrado
+        if (nombre.isBlank() && telefono.isBlank()) {
+            nombre = encontrado.nombre
+            telefono = encontrado.telefono
+            llenadoCon = cedula
+        }
+    }
     var eligiendoFecha by remember { mutableStateOf<String?>(null) } // "inicio" o "vence"
 
     val esCelular = tipo == RegistroViewModel.TIPO_CELULAR
@@ -169,6 +202,7 @@ fun RegistroScreen(
                 is ResultadoGuardado.Guardado -> {
                     foco.clearFocus()
                     limpiar()
+                    guardados++
                     desplazamiento.animateScrollTo(0)
                     alGuardar(resultado.empenoId)
                 }
@@ -197,6 +231,15 @@ fun RegistroScreen(
                 marca, { marca = it }, "Marca", error = errorMarca,
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
+            // Se puede escribir cualquier marca; estas son atajos para tocar.
+            val sugerencias = sugerirMarcas(tipo, marca, usadas)
+            if (sugerencias.isNotEmpty()) {
+                SugerenciasMarca(sugerencias) { elegida ->
+                    marca = elegida
+                    foco.moveFocus(FocusDirection.Next)
+                }
+                Spacer(Modifier.height(4.dp))
+            }
             Campo(
                 modelo, { modelo = it }, "Modelo (opcional)",
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
@@ -242,13 +285,19 @@ fun RegistroScreen(
         Tarjeta {
             TituloSeccion("Cliente")
             Spacer(Modifier.height(12.dp))
+            // La cédula va primero: si el cliente ya vino, se llenan solos el nombre y el celular.
+            Campo(
+                cedula, { cedula = it.filter(Char::isDigit).take(12) }, "Cédula", error = errorCedula,
+                ayuda = if (conocido == null) "Si ya vino antes, sus datos se llenan solos" else null,
+                teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            )
+            conocido?.let { cliente ->
+                AvisoCliente(cliente)
+                Spacer(Modifier.height(12.dp))
+            }
             Campo(
                 nombre, { nombre = it }, "Nombre completo", error = errorNombre,
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            )
-            Campo(
-                cedula, { cedula = it.filter(Char::isDigit).take(12) }, "Cédula", error = errorCedula,
-                teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             )
             Campo(
                 telefono, { telefono = it.filter(Char::isDigit).take(10) }, "Celular (opcional)",
@@ -428,5 +477,77 @@ private fun MensajeError(texto: String) {
         Icon(Iconos.Alerta, contentDescription = null, tint = Marca.ErrorTexto, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(texto, color = Marca.ErrorTexto, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Marcas sugeridas para tocar, en una fila que se desliza de lado. */
+@Composable
+private fun SugerenciasMarca(marcas: List<String>, alElegir: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        marcas.forEach { marca ->
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clickable(onClickLabel = "Usar la marca $marca") { alElegir(marca) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    marca,
+                    color = Marca.Azul,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .background(Marca.Blanco, RoundedCornerShape(5.dp))
+                        .border(1.dp, Marca.BordeCampo, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Aviso de cliente que ya vino. Si tiene empeños vencidos se muestra como aviso,
+ * para revisarlo antes de prestarle otra vez.
+ */
+@Composable
+private fun AvisoCliente(cliente: ClienteConocido) {
+    val veces = if (cliente.total == 1) "1 empeño" else "${cliente.total} empeños"
+    val pendientes = buildList {
+        if (cliente.activos > 0) add(if (cliente.activos == 1) "1 activo" else "${cliente.activos} activos")
+        if (cliente.vencidos > 0) add(if (cliente.vencidos == 1) "1 vencido" else "${cliente.vencidos} vencidos")
+    }.joinToString(" · ").ifEmpty { "nada pendiente" }
+    val conAviso = cliente.vencidos > 0
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (conAviso) Marca.AvisoFondo else Marca.GrisClaro, RoundedCornerShape(5.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            if (conAviso) Iconos.Alerta else Iconos.Check,
+            contentDescription = null,
+            tint = if (conAviso) Marca.AvisoTexto else Marca.ExitoTexto,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                "Cliente conocido · $veces antes",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (conAviso) Marca.AvisoTexto else Marca.ExitoTexto,
+            )
+            Text(
+                if (conAviso) "Tiene $pendientes. Revísalo antes de prestarle otra vez." else "Ahora tiene $pendientes.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (conAviso) Marca.AvisoTexto else Marca.GrisOscuro,
+            )
+        }
     }
 }

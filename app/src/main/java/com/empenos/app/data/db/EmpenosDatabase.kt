@@ -13,7 +13,7 @@ import androidx.room3.RoomDatabase
         ConsultaImeiEntidad::class,
         TiqueteEntidad::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class EmpenosDatabase : RoomDatabase() {
@@ -29,7 +29,9 @@ abstract class EmpenosDatabase : RoomDatabase() {
 
         /** Base de datos del dispositivo. Funciona sin internet. */
         fun crear(contexto: Context): EmpenosDatabase =
-            Room.databaseBuilder(contexto, EmpenosDatabase::class.java, NOMBRE).build()
+            Room.databaseBuilder(contexto, EmpenosDatabase::class.java, NOMBRE)
+                .addMigrations(MIGRACION_1_2)
+                .build()
 
         /** Base en memoria, para pruebas. */
         fun crearEnMemoria(contexto: Context): EmpenosDatabase =

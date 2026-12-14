@@ -1,0 +1,66 @@
+package com.empenos.app.data.db
+
+import android.database.sqlite.SQLiteDatabase
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Prueba el SQL de la migración 1 -> 2 sobre una base con las tablas de la versión 1. */
+@RunWith(RobolectricTestRunner::class)
+class MigracionesTest {
+
+    private lateinit var db: SQLiteDatabase
+
+    @Before
+    fun crearVersion1() {
+        db = SQLiteDatabase.create(null)
+        db.execSQL("CREATE TABLE clientes (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, nombre TEXT NOT NULL, cedula TEXT NOT NULL, telefono TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE empenos (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, articuloId INTEGER NOT NULL, clienteId INTEGER NOT NULL, monto INTEGER NOT NULL, fechaInicio INTEGER NOT NULL, fechaVencimiento INTEGER NOT NULL, estado TEXT NOT NULL)")
+        // El mismo cliente guardado tres veces, y otro cliente distinto.
+        db.execSQL("INSERT INTO clientes (id, nombre, cedula, telefono) VALUES (1, 'Andrés', '177', '')")
+        db.execSQL("INSERT INTO clientes (id, nombre, cedula, telefono) VALUES (2, 'Andrés', '177', '3001234567')")
+        db.execSQL("INSERT INTO clientes (id, nombre, cedula, telefono) VALUES (3, 'Andres', '177', '')")
+        db.execSQL("INSERT INTO clientes (id, nombre, cedula, telefono) VALUES (4, 'Luis', '111', '')")
+        for (cliente in listOf(1, 2, 3, 4)) {
+            db.execSQL("INSERT INTO empenos (articuloId, clienteId, monto, fechaInicio, fechaVencimiento, estado) VALUES (1, $cliente, 1000, 0, 1, 'ACTIVO')")
+        }
+        MIGRACION_1_2_SQL.forEach(db::execSQL)
+    }
+
+    @After
+    fun cerrar() = db.close()
+
+    private fun entero(sql: String): Int = db.rawQuery(sql, null).use { it.moveToFirst(); it.getInt(0) }
+
+    @Test
+    fun `une los clientes repetidos en uno por cedula`() {
+        assertEquals(2, entero("SELECT COUNT(*) FROM clientes"))
+        assertEquals(1, entero("SELECT COUNT(*) FROM clientes WHERE cedula = '177'"))
+    }
+
+    @Test
+    fun `no se pierde ningun empeno y todos apuntan al cliente que quedo`() {
+        assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
+        assertEquals(3, entero("SELECT COUNT(*) FROM empenos WHERE clienteId = 1"))
+        assertEquals(0, entero("SELECT COUNT(*) FROM empenos WHERE clienteId NOT IN (SELECT id FROM clientes)"))
+    }
+
+    @Test
+    fun `conserva el telefono que tenia alguna de las copias`() {
+        val telefono = db.rawQuery("SELECT telefono FROM clientes WHERE cedula = '177'", null)
+            .use { it.moveToFirst(); it.getString(0) }
+        assertEquals("3001234567", telefono)
+    }
+
+    @Test
+    fun `despues no deja guardar otra cedula repetida`() {
+        val fallo = runCatching {
+            db.execSQL("INSERT INTO clientes (nombre, cedula, telefono) VALUES ('Otro', '111', '')")
+        }.isFailure
+        assertTrue(fallo)
+    }
+}

@@ -8,7 +8,10 @@ import com.empenos.app.data.db.ConsultaDao
 import com.empenos.app.data.db.ConsultaImeiEntidad
 import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
+import com.empenos.app.domain.Alerta
 import com.empenos.app.domain.Imei
+import com.empenos.app.domain.estadoAlerta
+import com.empenos.app.domain.normalizarMarca
 import com.empenos.app.domain.Resultado
 import com.empenos.app.domain.ResultadoImei
 import com.empenos.app.domain.validarFechas
@@ -16,6 +19,7 @@ import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -41,6 +45,15 @@ sealed interface ResultadoGuardado {
     /** El IMEI aparece robado o con mora: no se guarda hasta que el usuario lo confirme. */
     data class RequiereConfirmacion(val estado: EstadoImei) : ResultadoGuardado
 }
+
+/** Un cliente que ya vino antes, con lo que tiene pendiente. */
+data class ClienteConocido(
+    val nombre: String,
+    val telefono: String,
+    val activos: Int,
+    val vencidos: Int,
+    val total: Int,
+)
 
 /**
  * Guarda un empeño completo: cliente, artículo, consulta del IMEI y empeño.
@@ -78,13 +91,12 @@ class RegistroViewModel(
             }
 
             val momento = ahora()
-            val clienteId = clienteDao.insertar(
-                ClienteEntidad(nombre = datos.nombreCliente, cedula = datos.cedula, telefono = datos.telefono)
-            )
+            val clienteId = guardarCliente(datos)
+            val marca = normalizarMarca(datos.marca, datos.tipo, articuloDao.marcasUsadas(datos.tipo))
             val articuloId = articuloDao.insertar(
                 ArticuloEntidad(
                     tipo = datos.tipo,
-                    marca = datos.marca,
+                    marca = marca,
                     modelo = datos.modelo,
                     imei = imeiLimpio,
                     metodoImei = if (esCelular) datos.metodoImei else METODO_NINGUNO,
@@ -121,6 +133,41 @@ class RegistroViewModel(
             )
             ResultadoGuardado.Guardado(empenoId)
         }
+
+    /** Si la cédula ya existe, devuelve el cliente con su historial; si no, null. */
+    suspend fun buscarCliente(cedula: String): ClienteConocido? = withContext(Dispatchers.IO) {
+        val cliente = clienteDao.porCedula(cedula.trim()) ?: return@withContext null
+        val hoy = Instant.ofEpochMilli(ahora()).atZone(ZoneId.systemDefault()).toLocalDate()
+        val vencimientos = empenoDao.vencimientosActivos(cliente.id).map { milis ->
+            Instant.ofEpochMilli(milis).atZone(ZoneId.systemDefault()).toLocalDate()
+        }
+        ClienteConocido(
+            nombre = cliente.nombre,
+            telefono = cliente.telefono,
+            activos = vencimientos.size,
+            vencidos = vencimientos.count { estadoAlerta(it, hoy) == Alerta.VENCIDO },
+            total = empenoDao.totalPorCliente(cliente.id),
+        )
+    }
+
+    /** Marcas ya registradas para un tipo, para las sugerencias del formulario. */
+    suspend fun marcasUsadas(tipo: String): List<String> = withContext(Dispatchers.IO) {
+        articuloDao.marcasUsadas(tipo)
+    }
+
+    /** Un cliente por cédula: si ya existe se reutiliza y se actualizan nombre y teléfono. */
+    private fun guardarCliente(datos: DatosRegistro): Long {
+        val existente = clienteDao.porCedula(datos.cedula)
+            ?: return clienteDao.insertar(
+                ClienteEntidad(nombre = datos.nombreCliente, cedula = datos.cedula, telefono = datos.telefono)
+            )
+        val actualizado = existente.copy(
+            nombre = datos.nombreCliente.ifBlank { existente.nombre },
+            telefono = datos.telefono.ifBlank { existente.telefono },
+        )
+        if (actualizado != existente) clienteDao.actualizar(actualizado)
+        return existente.id
+    }
 
     private fun validarCampos(datos: DatosRegistro): String? = when {
         datos.marca.isBlank() -> "Falta la marca"

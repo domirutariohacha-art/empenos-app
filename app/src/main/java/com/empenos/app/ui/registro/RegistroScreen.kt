@@ -140,6 +140,9 @@ fun RegistroScreen(
     // Lo que se vio en IMEI Colombia, junto con el IMEI consultado: si el IMEI cambia, ya no vale.
     var consultaColombia by remember { mutableStateOf<Pair<String, EstadoImei>?>(null) }
     var verImeiColombia by remember { mutableStateOf(false) }
+    var verImeiInfo by remember { mutableStateOf(false) }
+    // Ficha técnica traída de imei.info, con el IMEI del que salió: si el IMEI cambia, ya no vale.
+    var fichaTecnica by remember { mutableStateOf<Pair<String, List<Pair<String, String>>>?>(null) }
     // Clave del teléfono. Con remember y no rememberSaveable: no se guarda fuera de la pantalla.
     var tipoClave by remember { mutableStateOf(SIN_CLAVE) }
     var puntosClave by remember { mutableStateOf(listOf<Int>()) }
@@ -309,6 +312,7 @@ fun RegistroScreen(
     }
 
     fun limpiar() {
+        fichaTecnica = null
         fotosPendientes.forEach(almacen::borrar)
         fotosPendientes = emptyList(); fotosGuardadas = emptyList()
         avisoFoto = null; llenadoPorImei = false
@@ -357,6 +361,7 @@ fun RegistroScreen(
                     ?.let { ClaveNueva(ClaveGuardada(it, claveProbada)) }
                     ?: if (editando != null) ClaveNueva(null) else null,
             fotosNuevas = fotosPendientes,
+            fichaTecnica = fichaTecnica?.takeIf { it.first == imei }?.second,
         )
         guardando = true
         alcance.launch {
@@ -474,6 +479,27 @@ fun RegistroScreen(
                         color = if (reportado) Marca.ErrorTexto else Marca.ExitoTexto,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                BotonImeiInfo(activo = imei.length == 15) { verImeiInfo = true }
+                fichaTecnica?.takeIf { it.first == imei }?.let { (_, lista) ->
+                    Text(
+                        "Ficha técnica lista: ${lista.size} datos del teléfono se guardan con el empeño.",
+                        color = Marca.ExitoTexto,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                if (verImeiInfo) {
+                    HojaImeiInfo(
+                        imei = imei,
+                        alUsar = { equipo, caracteristicas ->
+                            // Lo eligió la persona: ya no se borra si el IMEI cambia.
+                            marca = equipo.marca; modelo = equipo.modelo; llenadoPorImei = false
+                            if (caracteristicas.isNotEmpty()) fichaTecnica = imei to caracteristicas
+                            verImeiInfo = false
+                        },
+                        alCerrar = { verImeiInfo = false },
                     )
                 }
                 if (verImeiColombia) {

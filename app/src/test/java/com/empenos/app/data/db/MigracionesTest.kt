@@ -97,4 +97,16 @@ class MigracionesTest {
         assertEquals(1, entero("SELECT COUNT(*) FROM fotos WHERE portada = 1"))
         assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
     }
+
+    @Test
+    fun `la version 6 agrega la ficha tecnica sin tocar los articulos`() {
+        MIGRACION_2_3_SQL.forEach(db::execSQL)
+        MIGRACION_3_4_SQL.forEach(db::execSQL)
+        MIGRACION_4_5_SQL.forEach(db::execSQL)
+        db.execSQL("CREATE TABLE articulos (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, tipo TEXT NOT NULL, marca TEXT NOT NULL)")
+        db.execSQL("INSERT INTO articulos (tipo, marca) VALUES ('CELULAR', 'Tecno')")
+        MIGRACION_5_6_SQL.forEach(db::execSQL)
+        assertEquals(1, entero("SELECT COUNT(*) FROM articulos WHERE marca = 'Tecno' AND fichaTecnica IS NULL"))
+        assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
+    }
 }

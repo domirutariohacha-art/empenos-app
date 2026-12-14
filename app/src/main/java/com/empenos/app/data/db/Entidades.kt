@@ -27,6 +27,8 @@ data class ArticuloEntidad(
     val patronCifrado: ByteArray?,
     val patronIv: ByteArray?,
     val creadoEn: Long,
+    /** Características del teléfono sacadas de imei.info (ver FichaTecnica.kt); null si no se consultó. */
+    val fichaTecnica: String? = null,
 )
 
 @Entity(tableName = "empenos")

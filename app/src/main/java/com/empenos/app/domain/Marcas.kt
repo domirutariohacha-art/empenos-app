@@ -60,3 +60,7 @@ fun normalizarMarca(escrito: String, tipo: String, usadas: List<String>): String
         palabra.replaceFirstChar { it.uppercase() }
     }
 }
+
+/** Si el texto es una marca del catálogo de ese tipo; devuelve como está escrita allí. */
+fun marcaDelCatalogo(texto: String, tipo: String): String? =
+    CATALOGO[tipo].orEmpty().firstOrNull { clave(it) == clave(texto) }

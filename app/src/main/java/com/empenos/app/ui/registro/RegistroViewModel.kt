@@ -11,6 +11,7 @@ import com.empenos.app.data.db.EmpenoEntidad
 import com.empenos.app.domain.Alerta
 import com.empenos.app.domain.Imei
 import com.empenos.app.domain.ModeloTac
+import com.empenos.app.domain.escribirFichaTecnica
 import com.empenos.app.domain.estadoAlerta
 import com.empenos.app.domain.normalizarMarca
 import com.empenos.app.domain.Resultado
@@ -55,6 +56,8 @@ data class DatosRegistro(
     val claveNueva: ClaveNueva? = null,
     /** Nombres de las fotos tomadas ahora (ya en la carpeta de fotos), en el orden en que se tomaron. */
     val fotosNuevas: List<String> = emptyList(),
+    /** Ficha técnica traída de imei.info ahora; null deja la que tenía. */
+    val fichaTecnica: List<Pair<String, String>>? = null,
 )
 
 /** Clave escrita en el formulario. Con [clave] null se quita la que tenía. */
@@ -185,6 +188,7 @@ class RegistroViewModel(
             patronCifrado = cifrada?.datos,
             patronIv = cifrada?.iv,
             creadoEn = momento,
+            fichaTecnica = datos.fichaTecnica?.let(::escribirFichaTecnica),
         )
         val articuloId = if (anterior == null) {
             articuloDao.insertar(articulo)
@@ -197,6 +201,7 @@ class RegistroViewModel(
                     patronCifrado = if (conservarClave) viejo.patronCifrado else articulo.patronCifrado,
                     patronIv = if (conservarClave) viejo.patronIv else articulo.patronIv,
                     creadoEn = viejo.creadoEn,
+                    fichaTecnica = if (datos.fichaTecnica == null) viejo.fichaTecnica else articulo.fichaTecnica,
                 )
             )
             viejo.id

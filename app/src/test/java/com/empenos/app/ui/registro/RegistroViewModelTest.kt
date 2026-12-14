@@ -1,6 +1,7 @@
 package com.empenos.app.ui.registro
 
 import com.empenos.app.data.db.ArticuloDao
+import com.empenos.app.domain.leerFichaTecnica
 import com.empenos.app.data.db.ArticuloEntidad
 import com.empenos.app.data.db.ClienteDao
 import com.empenos.app.data.db.ClienteEntidad
@@ -504,5 +505,20 @@ class RegistroViewModelTest {
         val resultado = vm().guardar(datos().copy(fotosNuevas = listOf("x.jpg", "y.jpg", "z.jpg")), editando = 1)
         assertEquals(ResultadoGuardado.Error("Máximo 8 fotos por artículo"), resultado)
         assertEquals(6, fotos.size)
+    }
+
+    @Test
+    fun `guarda la ficha tecnica con el articulo`() = runBlocking {
+        val ficha = listOf("Chipset" to "Mediatek Dimensity 7300", "Batería" to "Li-Po, 5200 mah")
+        vm().guardar(datos().copy(fichaTecnica = ficha))
+        assertEquals(ficha, leerFichaTecnica(articulos.single().fichaTecnica))
+    }
+
+    @Test
+    fun `al corregir sin ficha nueva deja la que tenia`() = runBlocking {
+        val ficha = listOf("Chipset" to "Mediatek Dimensity 7300")
+        vm().guardar(datos().copy(fichaTecnica = ficha))
+        vm().guardar(datos(), editando = 1)
+        assertEquals(ficha, leerFichaTecnica(articulos.single().fichaTecnica))
     }
 }

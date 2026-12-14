@@ -82,3 +82,14 @@ val MIGRACION_4_5 = object : Migration(4, 5) {
         MIGRACION_4_5_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/** Versión 5 -> 6: ficha técnica del teléfono (procesador, pantalla, batería...). */
+val MIGRACION_5_6_SQL = listOf(
+    "ALTER TABLE articulos ADD COLUMN fichaTecnica TEXT",
+)
+
+val MIGRACION_5_6 = object : Migration(5, 6) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_5_6_SQL.forEach { connection.execSQL(it) }
+    }
+}

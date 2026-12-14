@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.empenos.app.domain.ModeloTac
+import com.empenos.app.ui.BotonPreguntarTelefono
 import com.empenos.app.ui.FichaTecnicaPlegable
 import com.empenos.app.ui.fotos.imagenAJpeg
 import com.empenos.app.domain.ClaveGuardada
@@ -490,6 +491,7 @@ fun RegistroScreen(
                     )
                 }
                 BotonImeiInfo(activo = imei.length == 15) { verImeiInfo = true }
+                BotonPreguntarTelefono(marca, modelo)
                 val fichaVisible = fichaTecnica?.takeIf { it.first == imei }?.second ?: fichaGuardada
                 if (fichaVisible.isNotEmpty()) {
                     val imagenVisible = imagenModelo?.takeIf { it.first == imei }?.second ?: imagenGuardada
@@ -505,7 +507,6 @@ fun RegistroScreen(
                         imei = imei,
                         alUsar = { equipo, caracteristicas, imagenDatos ->
                             imagenDatos?.let(::imagenAJpeg)?.let { imagenModelo = imei to almacen.guardarJpeg(it) }
-                            // Lo eligió la persona: ya no se borra si el IMEI cambia.
                             // Vienen de este IMEI: si se pone el IMEI de otro teléfono, se cambian.
                             marca = equipo.marca; modelo = equipo.modelo; llenadoPorImei = true; tacLlenado = imei.take(8)
                             if (caracteristicas.isNotEmpty()) fichaTecnica = imei to caracteristicas

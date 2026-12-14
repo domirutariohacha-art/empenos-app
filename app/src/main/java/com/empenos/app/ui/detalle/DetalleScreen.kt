@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.horizontalScroll
 import com.empenos.app.fotos.MAXIMO_FOTOS
 import com.empenos.app.domain.leerFichaTecnica
+import com.empenos.app.ui.BotonPreguntarTelefono
 import com.empenos.app.ui.FichaTecnicaPlegable
 import com.empenos.app.ui.fotos.Miniatura
 import com.empenos.app.ui.fotos.SeccionFotos
@@ -223,13 +224,17 @@ fun DetalleScreen(
         }
 
         val ficha = leerFichaTecnica(d.articulo.fichaTecnica)
-        if (ficha.isNotEmpty()) {
+        val esCelular = d.articulo.tipo == "CELULAR"
+        if (ficha.isNotEmpty() || (esCelular && d.articulo.modelo.isNotBlank())) {
             Tarjeta {
-                FichaTecnicaPlegable(
-                    ficha,
-                    nota = "Según imei.info, para este modelo.",
-                    imagen = d.articulo.imagenReferencia?.let(almacen::archivo),
-                )
+                if (ficha.isNotEmpty()) {
+                    FichaTecnicaPlegable(
+                        ficha,
+                        nota = "Según imei.info, para este modelo.",
+                        imagen = d.articulo.imagenReferencia?.let(almacen::archivo),
+                    )
+                }
+                if (esCelular) BotonPreguntarTelefono(d.articulo.marca, d.articulo.modelo)
             }
         }
 

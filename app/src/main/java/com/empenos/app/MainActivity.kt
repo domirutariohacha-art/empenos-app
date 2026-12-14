@@ -84,6 +84,9 @@ import com.empenos.app.data.db.EmpenosDatabase
 import com.empenos.app.domain.BaseTac
 import com.empenos.app.domain.BasesTac
 import com.empenos.app.red.ClienteFoto
+import com.empenos.app.red.ClientePreguntas
+import com.empenos.app.ui.LocalPreguntas
+import androidx.compose.runtime.CompositionLocalProvider
 import com.empenos.app.red.ClienteImei
 import com.empenos.app.ui.acceso.VincularGoogleScreen
 import com.empenos.app.ui.acceso.NuevaClaveScreen
@@ -184,10 +187,11 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
+                val preguntas = remember { ClientePreguntas(AppConfig.SERVER_BASE_URL) }
                 // Bloqueada, la app no se dibuja (ni sus ventanas, cámara o teclado); lo escrito se guarda aparte.
                 val guardado = rememberSaveableStateHolder()
                 if (estado.abierta) {
-                    guardado.SaveableStateProvider("app") { Aplicacion(
+                    guardado.SaveableStateProvider("app") { CompositionLocalProvider(LocalPreguntas provides preguntas) { Aplicacion(
                             registro,
                             lista,
                             detalle,
@@ -211,7 +215,7 @@ class MainActivity : FragmentActivity() {
                                     alUsarClave()
                                 }
                             },
-                        ) }
+                        ) } }
                 }
                 Acceso(estado)
             }

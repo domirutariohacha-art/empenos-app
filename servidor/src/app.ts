@@ -2,21 +2,40 @@ import http from "node:http";
 import { validarImei } from "./imei.ts";
 import type { ProveedorImei } from "./proveedor.ts";
 import type { IdentificadorArticulo, TipoArticulo } from "./identificador.ts";
+import type { FuenteFichas } from "./gsmarena.ts";
+import type { Respondedor } from "./preguntas.ts";
 
 const RUTA = "/imei/consulta";
 const TAMANO_MAXIMO = 1_024;
 const RUTA_FOTO = "/articulo/identificar";
 const TAMANO_MAXIMO_FOTO = 1_500_000; // la app manda la foto reducida (unos 100-300 KB)
 const TIPOS: TipoArticulo[] = ["CELULAR", "MOTO", "BICICLETA"];
+const RUTA_PREGUNTA = "/telefono/preguntar";
+const TAMANO_MAXIMO_PREGUNTA = 4_096;
+
+/** Para preguntar sobre un teléfono: de dónde sale la ficha y quién responde. */
+export interface Preguntas {
+  fuente: FuenteFichas | null;
+  respondedor: Respondedor | null;
+}
 
 /**
  * Servidor HTTP:
  * - POST /imei/consulta { "imei": "..." } → { "estado": "..." }
  * - POST /articulo/identificar { "imagen": base64 JPEG, "tipo": "CELULAR" } → { "marca": "...", "modelo": "..." }
  *   (si no hay IA configurada responde 503 y la app sigue sin ella)
+ * - POST /telefono/preguntar { "marca", "modelo", "pregunta" } → { "respuesta", "fuente": { titulo, url, sitio } }
+ *   (la ficha sale de GSMArena por TollBit; sin TOLLBIT_CLAVE o sin IA responde 503)
  */
-export function crearServidor(proveedor: ProveedorImei, identificador: IdentificadorArticulo | null = null): http.Server {
+export function crearServidor(
+  proveedor: ProveedorImei,
+  identificador: IdentificadorArticulo | null = null,
+  preguntas: Preguntas = { fuente: null, respondedor: null },
+): http.Server {
   return http.createServer(async (req, res) => {
+    if (req.method === "POST" && req.url === RUTA_PREGUNTA) {
+      return preguntarTelefono(req, res, preguntas);
+    }
     if (req.method === "POST" && req.url === RUTA_FOTO) {
       return identificarArticulo(req, res, identificador);
     }
@@ -84,6 +103,45 @@ async function identificarArticulo(
     // A la app no le llega el detalle. En la consola solo el mensaje propio (código HTTP), nunca la clave.
     console.error(`Lectura de foto falló: ${e instanceof Error ? e.message : "error desconocido"}`);
     return enviar(res, 502, { error: "No se pudo leer la foto" });
+  }
+}
+
+async function preguntarTelefono(req: http.IncomingMessage, res: http.ServerResponse, { fuente, respondedor }: Preguntas): Promise<void> {
+  if (!fuente || !respondedor) {
+    req.resume();
+    return enviar(res, 503, { error: "Las preguntas sobre teléfonos no están activadas en el servidor" });
+  }
+
+  let cuerpo: { marca?: unknown; modelo?: unknown; pregunta?: unknown };
+  try {
+    cuerpo = JSON.parse(await leerCuerpo(req, TAMANO_MAXIMO_PREGUNTA)) as typeof cuerpo;
+  } catch {
+    return enviar(res, 400, { error: "El cuerpo debe ser JSON válido" });
+  }
+  const texto = (valor: unknown, maximo: number) =>
+    typeof valor === "string" && valor.trim() && valor.trim().length <= maximo ? valor.trim().replace(/\s+/g, " ") : null;
+  const marca = texto(cuerpo?.marca, 40);
+  const modelo = texto(cuerpo?.modelo, 60);
+  if (!marca || !modelo) return enviar(res, 400, { error: "Falta la marca o el modelo del teléfono" });
+  const pregunta = texto(cuerpo.pregunta, 500);
+  if (!pregunta) return enviar(res, 400, { error: "Escribe una pregunta de hasta 500 letras" });
+
+  let ficha;
+  try {
+    ficha = await fuente.buscar(marca, modelo);
+  } catch (e) {
+    console.error(`Consulta a GSMArena falló: ${e instanceof Error ? e.message : "error desconocido"}`);
+    return enviar(res, 502, { error: "No se pudo consultar GSMArena" });
+  }
+  if (!ficha) return enviar(res, 404, { error: "GSMArena no tiene la ficha de ese modelo. Revisa la marca y el modelo." });
+  console.log(`Ficha pagada en GSMArena: ${ficha.url}`);
+
+  try {
+    const respuesta = await respondedor.responder(pregunta, ficha);
+    return enviar(res, 200, { respuesta, fuente: { titulo: ficha.titulo, url: ficha.url, sitio: "GSMArena" } });
+  } catch (e) {
+    console.error(`Respuesta de la IA falló: ${e instanceof Error ? e.message : "error desconocido"}`);
+    return enviar(res, 502, { error: "La IA no pudo responder" });
   }
 }
 

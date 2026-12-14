@@ -96,7 +96,7 @@ fun BotonFoto(leyendo: Boolean, aviso: AvisoFoto?, alTocar: () -> Unit) {
 }
 
 /** Ojo de NVIDIA (sin la palabra), tomado del logo oficial en SVG. Verde #77B900, sin cambiar. */
-private val LogoNvidia: ImageVector by lazy {
+internal val LogoNvidia: ImageVector by lazy {
     ImageVector.Builder(
         name = "logo_nvidia",
         defaultWidth = 20.dp,

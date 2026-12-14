@@ -44,7 +44,7 @@ class ClienteFoto(
                 when (conexion.responseCode) {
                     HttpURLConnection.HTTP_OK -> {
                         val cuerpo = conexion.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        ResultadoFoto.Leido(campo(cuerpo, "marca"), campo(cuerpo, "modelo"))
+                        ResultadoFoto.Leido(campoJson(cuerpo, "marca"), campoJson(cuerpo, "modelo"))
                     }
                     HttpURLConnection.HTTP_UNAVAILABLE -> ResultadoFoto.NoLeido("La lectura de fotos no está activada")
                     else -> ResultadoFoto.NoLeido("El servidor respondió ${conexion.responseCode}")
@@ -55,19 +55,6 @@ class ClienteFoto(
         } catch (e: IOException) {
             ResultadoFoto.NoLeido("Sin conexión")
         }
-    }
-
-    /** Saca un texto del JSON sin depender de org.json, que no está en las pruebas de JVM. */
-    private fun campo(cuerpo: String, nombre: String): String {
-        val crudo = Regex("\"$nombre\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(cuerpo)?.groupValues?.get(1) ?: return ""
-        return Regex("\\\\(u[0-9a-fA-F]{4}|.)").replace(crudo) { m ->
-            val s = m.groupValues[1]
-            when {
-                s.length == 5 -> s.substring(1).toInt(16).toChar().toString()
-                s == "n" || s == "t" || s == "r" -> " "
-                else -> s
-            }
-        }.trim()
     }
 }
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.empenos.app.data.db.EmpenosDatabase
+import com.empenos.app.domain.BaseTac
 import com.empenos.app.red.ClienteFoto
 import com.empenos.app.red.ClienteImei
 import com.empenos.app.ui.lista.ListaScreen
@@ -61,6 +62,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val base: EmpenosDatabase by lazy { EmpenosDatabase.crear(applicationContext) }
+    private val baseTac: BaseTac by lazy { assets.open(BaseTac.ARCHIVO).reader().use { BaseTac.leer(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Pantalla completa: la app pinta detrás de las barras del sistema y reserva sus márgenes.
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
                         consultaDao = base.consultaDao(),
                         consultaRemota = ClienteImei(AppConfig.SERVER_BASE_URL),
                         lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL),
+                        buscarTac = { baseTac.buscar(it) },
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }

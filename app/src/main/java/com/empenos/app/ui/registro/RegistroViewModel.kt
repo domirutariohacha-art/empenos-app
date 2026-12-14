@@ -10,6 +10,7 @@ import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
 import com.empenos.app.domain.Alerta
 import com.empenos.app.domain.Imei
+import com.empenos.app.domain.ModeloTac
 import com.empenos.app.domain.estadoAlerta
 import com.empenos.app.domain.normalizarMarca
 import com.empenos.app.domain.Resultado
@@ -69,6 +70,7 @@ class RegistroViewModel(
     private val consultaRemota: ConsultaImeiRemota,
     private val ahora: () -> Long = System::currentTimeMillis,
     private val lecturaFoto: LecturaFoto? = null,
+    private val buscarTac: (String) -> ModeloTac? = { null },
 ) {
 
     suspend fun guardar(datos: DatosRegistro, confirmadoPorUsuario: Boolean = false): ResultadoGuardado =
@@ -156,6 +158,12 @@ class RegistroViewModel(
     /** Marcas ya registradas para un tipo, para las sugerencias del formulario. */
     suspend fun marcasUsadas(tipo: String): List<String> = withContext(Dispatchers.IO) {
         articuloDao.marcasUsadas(tipo)
+    }
+
+    /** Marca y modelo según el IMEI (base TAC), con la marca escrita como las demás. Carga la base fuera del hilo principal. */
+    suspend fun modeloPorImei(imei: String): ModeloTac? = withContext(Dispatchers.IO) {
+        val encontrado = buscarTac(imei) ?: return@withContext null
+        encontrado.copy(marca = normalizarMarca(encontrado.marca, TIPO_CELULAR, articuloDao.marcasUsadas(TIPO_CELULAR)))
     }
 
     /** Lee la foto del artículo con la IA del servidor y deja la marca escrita como las demás. */

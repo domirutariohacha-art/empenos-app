@@ -8,6 +8,7 @@ import com.empenos.app.data.db.ConsultaDao
 import com.empenos.app.data.db.ConsultaImeiEntidad
 import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
+import com.empenos.app.domain.ModeloTac
 import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
 import com.empenos.app.red.ResultadoFoto
@@ -74,6 +75,7 @@ class RegistroViewModelTest {
         consultaRemota = remota,
         ahora = { ahora },
         lecturaFoto = { _, _ -> foto },
+        buscarTac = { if (it.startsWith("86751306")) ModeloTac("XIAOMI", "Redmi 9A") else null },
     )
 
     private fun datos(
@@ -230,6 +232,12 @@ class RegistroViewModelTest {
     fun `si la foto no se pudo leer lo devuelve igual`() = runBlocking {
         foto = ResultadoFoto.NoLeido("Sin conexión")
         assertEquals(ResultadoFoto.NoLeido("Sin conexión"), vm().leerFoto(ByteArray(10), "CELULAR"))
+    }
+
+    @Test
+    fun `reconoce el modelo por el IMEI y deja la marca bien escrita`() = runBlocking {
+        assertEquals(ModeloTac("Xiaomi", "Redmi 9A"), vm().modeloPorImei("86751306"))
+        assertNull(vm().modeloPorImei("12345678"))
     }
 
     private class FakeConsulta(var estado: EstadoImei) : ConsultaImeiRemota {

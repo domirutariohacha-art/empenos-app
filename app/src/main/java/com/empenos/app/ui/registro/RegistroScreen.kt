@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.empenos.app.domain.BaseTac
+import com.empenos.app.domain.ModeloTac
 import com.empenos.app.domain.sugerirMarcas
 import com.empenos.app.red.EstadoImei
 import com.empenos.app.red.ResultadoFoto
@@ -112,6 +114,10 @@ fun RegistroScreen(
     var pedirConfirmacion by remember { mutableStateOf<EstadoImei?>(null) }
     var escaneando by remember { mutableStateOf(false) }
 
+    // Modelo reconocido por el IMEI (base TAC de Osmocom) y si la marca y el modelo los puso eso.
+    var porImei by remember { mutableStateOf<ModeloTac?>(null) }
+    var llenadoPorImei by rememberSaveable { mutableStateOf(false) }
+
     // Marcas ya registradas de este tipo; se recargan al cambiar de tipo o después de guardar.
     var guardados by remember { mutableIntStateOf(0) }
     var usadas by remember { mutableStateOf(emptyList<String>()) }
@@ -139,6 +145,22 @@ fun RegistroScreen(
     var eligiendoFecha by remember { mutableStateOf<String?>(null) } // "inicio" o "vence"
 
     val esCelular = tipo == RegistroViewModel.TIPO_CELULAR
+
+    // Con los primeros 8 dígitos del IMEI se busca el modelo. Solo llena si los campos están vacíos
+    // o si los había llenado el IMEI anterior; lo que escribió la persona no se toca.
+    val tac = imei.take(8)
+    LaunchedEffect(tac, esCelular) {
+        val encontrado = if (esCelular && tac.length == 8) viewModel.modeloPorImei(tac) else null
+        porImei = encontrado
+        when {
+            encontrado != null && (llenadoPorImei || (marca.isBlank() && modelo.isBlank())) -> {
+                marca = encontrado.marca; modelo = encontrado.modelo; llenadoPorImei = true
+            }
+            encontrado == null && llenadoPorImei -> {
+                marca = ""; modelo = ""; llenadoPorImei = false
+            }
+        }
+    }
     val escaneado = metodoImei == "ESCANEADO"
 
     // Errores por campo: solo se muestran después del primer intento de guardar.
@@ -188,6 +210,7 @@ fun RegistroScreen(
                     AvisoFoto("No se reconoció la marca en la foto. Prueba otra más cerca o escríbela.", true)
                 else -> {
                     resultado as ResultadoFoto.Leido
+                    llenadoPorImei = false
                     if (resultado.marca.isNotBlank()) marca = resultado.marca
                     if (resultado.modelo.isNotBlank()) modelo = resultado.modelo
                     AvisoFoto("Leído de la foto. Revisa que esté bien antes de guardar.", false)
@@ -202,7 +225,7 @@ fun RegistroScreen(
     }
 
     fun limpiar() {
-        avisoFoto = null
+        avisoFoto = null; llenadoPorImei = false
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
         nombre = ""; cedula = ""; telefono = ""; monto = ""
         inicio = LocalDate.now(); vencimiento = LocalDate.now().plusDays(30)
@@ -273,7 +296,7 @@ fun RegistroScreen(
             }
             Spacer(Modifier.height(8.dp))
             Campo(
-                marca, { marca = it }, "Marca", error = errorMarca,
+                marca, { marca = it; llenadoPorImei = false }, "Marca", error = errorMarca,
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
             // Se puede escribir cualquier marca; estas son atajos para tocar.
@@ -286,7 +309,7 @@ fun RegistroScreen(
                 Spacer(Modifier.height(4.dp))
             }
             Campo(
-                modelo, { modelo = it }, "Modelo (opcional)",
+                modelo, { modelo = it; llenadoPorImei = false }, "Modelo (opcional)",
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
             if (esCelular) {
@@ -298,7 +321,8 @@ fun RegistroScreen(
                     },
                     etiqueta = "IMEI",
                     error = errorImei,
-                    ayuda = if (escaneado) "Leído con la cámara" else "${imei.length} de 15 dígitos · marca *#06# en el celular",
+                    ayuda = porImei?.let { "Es un ${"${it.marca} ${it.modelo}".trim()} · según la ${BaseTac.CREDITO}" }
+                        ?: if (escaneado) "Leído con la cámara" else "${imei.length} de 15 dígitos · marca *#06# en el celular",
                     teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     iconoFinal = {
                         IconButton(onClick = {

@@ -61,6 +61,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.empenos.app.domain.ModeloTac
+import com.empenos.app.domain.ClaveGuardada
+import com.empenos.app.seguridad.ResultadoEntrada
+import com.empenos.app.ui.acceso.ConfirmarClaveDialogo
 import com.empenos.app.domain.avisoCambioImei
 import com.empenos.app.domain.sugerirMarcas
 import com.empenos.app.red.EstadoImei
@@ -97,6 +100,8 @@ fun RegistroScreen(
     editando: Long? = null,
     alEliminar: (Long) -> Unit = {},
     alCancelar: () -> Unit = {},
+    alVerificarClave: (CharArray) -> ResultadoEntrada = { ResultadoEntrada.Incorrecto },
+    confirmarConHuella: (titulo: String, alOk: () -> Unit, alUsarClave: () -> Unit) -> Unit = { _, _, usar -> usar() },
 ) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -128,6 +133,26 @@ fun RegistroScreen(
     // Lo que se vio en IMEI Colombia, junto con el IMEI consultado: si el IMEI cambia, ya no vale.
     var consultaColombia by remember { mutableStateOf<Pair<String, EstadoImei>?>(null) }
     var verImeiColombia by remember { mutableStateOf(false) }
+    // Clave del teléfono. Con remember y no rememberSaveable: no se guarda fuera de la pantalla.
+    var tipoClave by remember { mutableStateOf(SIN_CLAVE) }
+    var puntosClave by remember { mutableStateOf(listOf<Int>()) }
+    var pinClave by remember { mutableStateOf("") }
+    var textoClave by remember { mutableStateOf("") }
+    var claveProbada by remember { mutableStateOf(false) }
+    var claveTocada by remember { mutableStateOf(false) }
+    var claveGuardada by remember { mutableStateOf<String?>(null) }
+    var pedirClaveApp by remember { mutableStateOf(false) }
+    var claveVista by remember { mutableStateOf<ClaveGuardada?>(null) }
+    fun mostrarClave() {
+        val id = editando ?: return
+        alcance.launch {
+            when (val vista = viewModel.verClave(id)) {
+                is VistaClave.Mostrar -> claveVista = vista.clave
+                VistaClave.SinClave -> errorGeneral = "Este empeño no tiene clave guardada"
+                VistaClave.NoSePuedeLeer -> errorGeneral = "La clave se guardó en otro teléfono y aquí no se puede leer"
+            }
+        }
+    }
     var llenadoPorImei by rememberSaveable { mutableStateOf(false) }
 
     // Marcas ya registradas de este tipo; se recargan al cambiar de tipo o después de guardar.
@@ -172,6 +197,7 @@ fun RegistroScreen(
         cedula = guardado.cedula; nombre = guardado.nombreCliente; telefono = guardado.telefono
         monto = guardado.monto.toString()
         inicio = guardado.fechaInicio; vencimiento = guardado.fechaVencimiento
+        claveGuardada = viewModel.tipoDeClave(editando)
         listo = true
     }
     if (!listo) return
@@ -260,6 +286,8 @@ fun RegistroScreen(
         avisoFoto = null; llenadoPorImei = false
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
         consultaColombia = null
+        tipoClave = SIN_CLAVE; puntosClave = emptyList(); pinClave = ""; textoClave = ""
+        claveProbada = false; claveTocada = false
         nombre = ""; cedula = ""; telefono = ""; monto = ""
         inicio = LocalDate.now(); vencimiento = LocalDate.now().plusDays(30)
         intentado = false; errorGeneral = null
@@ -271,7 +299,8 @@ fun RegistroScreen(
         // Se recalcula aquí porque "intentado" acaba de cambiar.
         val faltaAlgo = marca.isBlank() || avaluo.isBlank() || nombre.isBlank() || cedula.isBlank() ||
             monto.isBlank() || !vencimiento.isAfter(inicio) ||
-            (esCelular && (imei.length != 15 || (!escaneado && imeiRepetido != imei)))
+            (esCelular && (imei.length != 15 || (!escaneado && imeiRepetido != imei))) ||
+            (esCelular && claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)?.problema() != null)
         if (faltaAlgo) {
             // Sube al inicio para que se vea el primer campo marcado.
             alcance.launch { desplazamiento.animateScrollTo(0) }
@@ -291,6 +320,10 @@ fun RegistroScreen(
             fechaInicio = inicio,
             fechaVencimiento = vencimiento,
             consultaColombia = consultaColombia?.takeIf { it.first == imei }?.second,
+            claveNueva = if (!claveTocada && editando != null) null else
+                claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)
+                    ?.let { ClaveNueva(ClaveGuardada(it, claveProbada)) }
+                    ?: if (editando != null) ClaveNueva(null) else null,
         )
         guardando = true
         alcance.launch {
@@ -423,6 +456,24 @@ fun RegistroScreen(
                         teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     )
                 }
+                SeccionClave(
+                    tipo = tipoClave,
+                    alTipo = { tipoClave = it; claveTocada = true },
+                    puntos = puntosClave,
+                    alPuntos = { puntosClave = it; claveTocada = true },
+                    pin = pinClave,
+                    alPin = { pinClave = it; claveTocada = true },
+                    contrasena = textoClave,
+                    alContrasena = { textoClave = it; claveTocada = true },
+                    probada = claveProbada,
+                    alProbada = { claveProbada = it },
+                    error = if (intentado) claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)?.problema() else null,
+                    guardada = claveGuardada.takeIf { !claveTocada },
+                    alCambiarGuardada = { claveTocada = true; tipoClave = claveGuardada ?: SIN_CLAVE },
+                    alVerGuardada = {
+                        confirmarConHuella("Ver clave del teléfono", ::mostrarClave) { pedirClaveApp = true }
+                    },
+                )
             }
             Campo(
                 avaluo, { avaluo = it.filter(Char::isDigit).take(12) }, "Avalúo",
@@ -558,6 +609,16 @@ fun RegistroScreen(
             },
         )
     }
+
+    if (pedirClaveApp) {
+        ConfirmarClaveDialogo(
+            titulo = "Ver clave del teléfono",
+            alVerificar = alVerificarClave,
+            alConfirmar = { pedirClaveApp = false; mostrarClave() },
+            alCancelar = { pedirClaveApp = false },
+        )
+    }
+    claveVista?.let { VentanaClave(it) { claveVista = null } }
 
     if (confirmarEliminar && editando != null) {
         AlertDialog(

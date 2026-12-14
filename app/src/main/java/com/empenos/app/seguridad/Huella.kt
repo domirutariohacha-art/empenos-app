@@ -20,6 +20,8 @@ fun pedirHuella(
     alEntrar: () -> Unit,
     alFallar: (motivo: String) -> Unit,
     alInvalidarse: () -> Unit,
+    titulo: String = "Entrar a EmpeñosApp",
+    alCancelar: () -> Unit = {},
 ) {
     val cifrador = try {
         LlaveHuella.cifrador()
@@ -42,12 +44,12 @@ fun pedirHuella(
                 val cancelado = codigo == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
                     codigo == BiometricPrompt.ERROR_USER_CANCELED ||
                     codigo == BiometricPrompt.ERROR_CANCELED
-                if (!cancelado) alFallar(texto.toString())
+                if (cancelado) alCancelar() else alFallar(texto.toString())
             }
         },
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("Entrar a EmpeñosApp")
+        .setTitle(titulo)
         .setNegativeButtonText("Usar contraseña")
         .setAllowedAuthenticators(BIOMETRIC_STRONG)
         .build()

@@ -33,3 +33,15 @@ val MIGRACION_1_2 = object : Migration(1, 2) {
         MIGRACION_1_2_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/** Versión 2 -> 3: registro de quién mira la clave de un teléfono empeñado. No toca nada más. */
+val MIGRACION_2_3_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `vistas_clave` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`articuloId` INTEGER NOT NULL, `fechaHora` INTEGER NOT NULL)",
+)
+
+val MIGRACION_2_3 = object : Migration(2, 3) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_2_3_SQL.forEach { connection.execSQL(it) }
+    }
+}

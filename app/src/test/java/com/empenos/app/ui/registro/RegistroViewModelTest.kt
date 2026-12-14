@@ -8,6 +8,11 @@ import com.empenos.app.data.db.ConsultaDao
 import com.empenos.app.data.db.ConsultaImeiEntidad
 import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
+import com.empenos.app.data.db.VistaClaveEntidad
+import com.empenos.app.domain.ClaveGuardada
+import com.empenos.app.domain.ClaveTelefono
+import com.empenos.app.seguridad.AlmacenPatron
+import javax.crypto.KeyGenerator
 import com.empenos.app.domain.ModeloTac
 import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
@@ -28,6 +33,8 @@ class RegistroViewModelTest {
     private lateinit var empenos: MutableList<EmpenoEntidad>
     private lateinit var consultas: MutableList<ConsultaImeiEntidad>
     private lateinit var remota: FakeConsulta
+    private lateinit var vistas: MutableList<VistaClaveEntidad>
+    private val almacen = AlmacenPatron(KeyGenerator.getInstance("AES").apply { init(256) }.generateKey())
 
     private val inicio = LocalDate.of(2026, 12, 13)
     private val vencimiento = LocalDate.of(2027, 1, 13)
@@ -40,6 +47,7 @@ class RegistroViewModelTest {
         articulos = mutableListOf()
         empenos = mutableListOf()
         consultas = mutableListOf()
+        vistas = mutableListOf()
         remota = FakeConsulta(EstadoImei.Limpio)
     }
 
@@ -65,6 +73,7 @@ class RegistroViewModelTest {
             override fun buscarPorImei(imei: String): ArticuloEntidad? = articulos.firstOrNull { it.imei == imei }
             override fun marcasUsadas(tipo: String): List<String> =
                 articulos.filter { it.tipo == tipo }.map { it.marca }.distinct()
+            override fun anotarVistaClave(vista: VistaClaveEntidad): Long { vistas += vista; return vistas.size.toLong() }
         },
         empenoDao = object : EmpenoDao {
             override fun insertar(empeno: EmpenoEntidad): Long {
@@ -86,6 +95,7 @@ class RegistroViewModelTest {
         consultaRemota = remota,
         ahora = { ahora },
         lecturaFoto = { _, _ -> foto },
+        almacenClave = almacen,
         buscarTac = { if (it.startsWith("86751306")) ModeloTac("XIAOMI", "Redmi 9A") else null },
     )
 
@@ -96,11 +106,13 @@ class RegistroViewModelTest {
         cedula: String = "123",
         telefono: String = "300",
         consultaColombia: EstadoImei? = null,
+        claveNueva: ClaveNueva? = null,
     ) = DatosRegistro(
         tipo = tipo, marca = marca, modelo = "A14", imei = imei, metodoImei = "ESCANEADO",
         valorAvaluo = 400_000, nombreCliente = "Ana", cedula = cedula, telefono = telefono,
         monto = 250_000, fechaInicio = inicio, fechaVencimiento = vencimiento,
         consultaColombia = consultaColombia,
+        claveNueva = claveNueva,
     )
 
     @Test
@@ -218,6 +230,59 @@ class RegistroViewModelTest {
         assertTrue(resultado is ResultadoGuardado.Guardado)
         assertEquals("ROBADO", consultas.last().estado)
         assertEquals("IMEI_COLOMBIA", consultas.last().consultadoPor)
+    }
+
+    @Test
+    fun `guarda la clave del telefono cifrada, nunca en texto`() = runBlocking {
+        val pin = ClaveGuardada(ClaveTelefono.Pin("4821"), probada = true)
+        vm().guardar(datos(claveNueva = ClaveNueva(pin)))
+        val articulo = articulos.single()
+        assertEquals("PIN", articulo.tipoBloqueo)
+        assertTrue(articulo.patronCifrado != null && articulo.patronIv != null)
+        assertTrue(!String(articulo.patronCifrado!!, Charsets.ISO_8859_1).contains("4821"))
+    }
+
+    @Test
+    fun `ver la clave la descifra y deja anotado cuando se vio`() = runBlocking {
+        val patron = ClaveGuardada(ClaveTelefono.Patron(listOf(0, 4, 8, 5)), probada = false)
+        val id = (vm().guardar(datos(claveNueva = ClaveNueva(patron))) as ResultadoGuardado.Guardado).empenoId
+        assertEquals(VistaClave.Mostrar(patron), vm().verClave(id))
+        assertEquals(1, vistas.size)
+        assertEquals(articulos.single().id, vistas.single().articuloId)
+    }
+
+    @Test
+    fun `sin clave no hay nada que ver ni que anotar`() = runBlocking {
+        val id = (vm().guardar(datos()) as ResultadoGuardado.Guardado).empenoId
+        assertEquals("NINGUNO", articulos.single().tipoBloqueo)
+        assertEquals(VistaClave.SinClave, vm().verClave(id))
+        assertTrue(vistas.isEmpty())
+    }
+
+    @Test
+    fun `una clave mal escrita no deja guardar`() = runBlocking {
+        val corto = ClaveGuardada(ClaveTelefono.Pin("12"), probada = false)
+        val resultado = vm().guardar(datos(claveNueva = ClaveNueva(corto)))
+        assertEquals(ResultadoGuardado.Error("El PIN debe tener al menos 4 números"), resultado)
+        assertTrue(empenos.isEmpty())
+    }
+
+    @Test
+    fun `al corregir sin tocar la clave se conserva, y se puede quitar`() = runBlocking {
+        val pin = ClaveGuardada(ClaveTelefono.Pin("4821"), probada = true)
+        val id = (vm().guardar(datos(claveNueva = ClaveNueva(pin))) as ResultadoGuardado.Guardado).empenoId
+        vm().guardar(datos(marca = "Xiaomi"), editando = id)
+        assertEquals(VistaClave.Mostrar(pin), vm().verClave(id))
+        vm().guardar(datos(claveNueva = ClaveNueva(null)), editando = id)
+        assertEquals(VistaClave.SinClave, vm().verClave(id))
+    }
+
+    @Test
+    fun `una moto no guarda clave de telefono`() = runBlocking {
+        val pin = ClaveGuardada(ClaveTelefono.Pin("4821"), probada = true)
+        vm().guardar(datos(tipo = "MOTO", imei = "", claveNueva = ClaveNueva(pin)))
+        assertEquals("NINGUNO", articulos.single().tipoBloqueo)
+        assertNull(articulos.single().patronCifrado)
     }
 
     @Test

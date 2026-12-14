@@ -20,9 +20,14 @@ class AlmacenPatron(private val clave: SecretKey) {
 
     fun cifrar(patron: String): PatronCifrado {
         require(validar(patron) is ResultadoPatron.Valido) { "patrón inválido" }
+        return cifrarTexto(patron)
+    }
+
+    /** Cifra cualquier texto: la clave del teléfono (patrón, PIN o contraseña) ya validada. */
+    fun cifrarTexto(texto: String): PatronCifrado {
         val cipher = Cipher.getInstance(TRANSFORMACION)
         cipher.init(Cipher.ENCRYPT_MODE, clave)
-        return PatronCifrado(cipher.doFinal(patron.toByteArray(Charsets.UTF_8)), cipher.iv)
+        return PatronCifrado(cipher.doFinal(texto.toByteArray(Charsets.UTF_8)), cipher.iv)
     }
 
     fun descifrar(cifrado: PatronCifrado): String {

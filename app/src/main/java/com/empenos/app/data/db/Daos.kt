@@ -37,6 +37,9 @@ interface ArticuloDao {
     /** Marcas ya registradas en un tipo, de la más usada a la menos usada. */
     @Query("SELECT marca FROM articulos WHERE tipo = :tipo GROUP BY marca ORDER BY COUNT(*) DESC")
     fun marcasUsadas(tipo: String): List<String>
+
+    @Insert
+    fun anotarVistaClave(vista: VistaClaveEntidad): Long
 }
 
 @Dao

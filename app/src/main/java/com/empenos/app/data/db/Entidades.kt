@@ -58,3 +58,11 @@ data class TiqueteEntidad(
     val numeroConsecutivo: Long,
     val creadoEn: Long,
 )
+
+/** Cada vez que alguien mira la clave de un teléfono empeñado queda anotado aquí. */
+@Entity(tableName = "vistas_clave")
+data class VistaClaveEntidad(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val articuloId: Long,
+    val fechaHora: Long,
+)

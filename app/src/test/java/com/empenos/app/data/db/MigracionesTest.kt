@@ -63,4 +63,12 @@ class MigracionesTest {
         }.isFailure
         assertTrue(fallo)
     }
+
+    @Test
+    fun `la version 3 agrega donde anotar quien ve la clave sin tocar los empenos`() {
+        MIGRACION_2_3_SQL.forEach(db::execSQL)
+        assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
+        db.execSQL("INSERT INTO vistas_clave (articuloId, fechaHora) VALUES (1, 123)")
+        assertEquals(1, entero("SELECT COUNT(*) FROM vistas_clave"))
+    }
 }

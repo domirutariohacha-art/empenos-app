@@ -25,6 +25,8 @@ import com.empenos.app.seguridad.PreferenciasAndroid
 import com.empenos.app.seguridad.ResultadoCrear
 import com.empenos.app.seguridad.ResultadoEntrada
 import com.empenos.app.seguridad.pedirHuella
+import com.empenos.app.seguridad.AlmacenPatron
+import com.empenos.app.seguridad.ClaveKeystore
 import com.empenos.app.seguridad.puedeUsarHuella
 import com.empenos.app.ui.acceso.AccesoViewModel
 import com.empenos.app.ui.acceso.ConfirmarClaveDialogo
@@ -148,6 +150,7 @@ class MainActivity : FragmentActivity() {
                         consultaRemota = ClienteImei(AppConfig.SERVER_BASE_URL),
                         lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL),
                         buscarTac = { basesTac.buscar(it) },
+                        almacenClave = runCatching { AlmacenPatron(ClaveKeystore.obtener()) }.getOrNull(),
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
@@ -161,6 +164,21 @@ class MainActivity : FragmentActivity() {
                             correoGoogle = { cuenta.correoGoogle() },
                             alVincular = ::vincularDesdeMenu,
                             alVerificarClave = { clave -> cuenta.entrar(cuenta.usuario().orEmpty(), clave) },
+                            confirmarConHuella = { titulo, alOk, alUsarClave ->
+                                // Con huella activa se pide la huella; si se cancela o falla, la contraseña.
+                                if (cuenta.huellaActiva && puedeUsarHuella(this)) {
+                                    pedirHuella(
+                                        actividad = this,
+                                        alEntrar = alOk,
+                                        alFallar = { alUsarClave() },
+                                        alInvalidarse = { alUsarClave() },
+                                        titulo = titulo,
+                                        alCancelar = alUsarClave,
+                                    )
+                                } else {
+                                    alUsarClave()
+                                }
+                            },
                         ) }
                 }
                 Acceso(estado)
@@ -346,6 +364,7 @@ private fun Aplicacion(
     correoGoogle: () -> String?,
     alVincular: suspend () -> String?,
     alVerificarClave: (CharArray) -> ResultadoEntrada,
+    confirmarConHuella: (titulo: String, alOk: () -> Unit, alUsarClave: () -> Unit) -> Unit,
 ) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
@@ -446,6 +465,8 @@ private fun Aplicacion(
                     RegistroScreen(
                         viewModel = registro,
                         editando = enEdicion,
+                        alVerificarClave = alVerificarClave,
+                        confirmarConHuella = confirmarConHuella,
                         alGuardar = { id ->
                             cerrarEdicion()
                             alcance.launch {

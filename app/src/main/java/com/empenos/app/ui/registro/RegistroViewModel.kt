@@ -18,6 +18,10 @@ import com.empenos.app.domain.ResultadoImei
 import com.empenos.app.domain.validarFechas
 import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
+import com.empenos.app.data.db.VistaClaveEntidad
+import com.empenos.app.domain.ClaveGuardada
+import com.empenos.app.seguridad.AlmacenPatron
+import com.empenos.app.seguridad.PatronCifrado
 import com.empenos.app.red.LecturaFoto
 import com.empenos.app.red.ResultadoFoto
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +45,21 @@ data class DatosRegistro(
     val fechaVencimiento: LocalDate,
     /** Lo que la persona vio al consultar el IMEI en imeicolombia.com.co; null si no consultó ahí. */
     val consultaColombia: EstadoImei? = null,
+    /** La clave del teléfono que se escribió ahora; null deja la que tenía (o ninguna si es nuevo). */
+    val claveNueva: ClaveNueva? = null,
 )
+
+/** Clave escrita en el formulario. Con [clave] null se quita la que tenía. */
+data class ClaveNueva(val clave: ClaveGuardada?)
+
+/** Lo que sale al pedir ver la clave de un teléfono empeñado. */
+sealed interface VistaClave {
+    data class Mostrar(val clave: ClaveGuardada) : VistaClave
+    data object SinClave : VistaClave
+
+    /** Se guardó en otro teléfono (copia de seguridad) o no se pudo descifrar. */
+    data object NoSePuedeLeer : VistaClave
+}
 
 sealed interface ResultadoGuardado {
     data class Guardado(val empenoId: Long) : ResultadoGuardado
@@ -73,6 +91,7 @@ class RegistroViewModel(
     private val ahora: () -> Long = System::currentTimeMillis,
     private val lecturaFoto: LecturaFoto? = null,
     private val buscarTac: (String) -> ModeloTac? = { null },
+    private val almacenClave: AlmacenPatron? = null,
 ) {
 
     /**
@@ -98,6 +117,11 @@ class RegistroViewModel(
         }
 
         val esCelular = datos.tipo == TIPO_CELULAR
+        val nuevaClave = datos.claveNueva?.clave?.takeIf { esCelular }
+        nuevaClave?.clave?.problema()?.let { return@withContext ResultadoGuardado.Error(it) }
+        if (nuevaClave != null && almacenClave == null) {
+            return@withContext ResultadoGuardado.Error("No se pudo guardar la clave del teléfono")
+        }
         var imeiLimpio: String? = null
         var estado: EstadoImei? = null
         if (esCelular) {
@@ -116,6 +140,10 @@ class RegistroViewModel(
         }
 
         val momento = ahora()
+        val cifrada = nuevaClave?.let { almacenClave!!.cifrarTexto(it.aTexto()) }
+        val tipoBloqueo = nuevaClave?.clave?.tipo ?: TIPO_BLOQUEO_NINGUNO
+        // Al corregir sin tocar la clave, se deja la que tenía (si sigue siendo celular).
+        val conservarClave = datos.claveNueva == null && esCelular && anterior != null
         val clienteId = guardarCliente(datos)
         val marca = normalizarMarca(datos.marca, datos.tipo, articuloDao.marcasUsadas(datos.tipo))
         val articulo = ArticuloEntidad(
@@ -125,9 +153,9 @@ class RegistroViewModel(
             imei = imeiLimpio,
             metodoImei = if (esCelular) datos.metodoImei else METODO_NINGUNO,
             valorAvaluo = datos.valorAvaluo,
-            tipoBloqueo = TIPO_BLOQUEO_NINGUNO,
-            patronCifrado = null,
-            patronIv = null,
+            tipoBloqueo = tipoBloqueo,
+            patronCifrado = cifrada?.datos,
+            patronIv = cifrada?.iv,
             creadoEn = momento,
         )
         val articuloId = if (anterior == null) {
@@ -137,9 +165,9 @@ class RegistroViewModel(
             articuloDao.actualizar(
                 articulo.copy(
                     id = viejo.id,
-                    tipoBloqueo = viejo.tipoBloqueo,
-                    patronCifrado = viejo.patronCifrado,
-                    patronIv = viejo.patronIv,
+                    tipoBloqueo = if (conservarClave) viejo.tipoBloqueo else articulo.tipoBloqueo,
+                    patronCifrado = if (conservarClave) viejo.patronCifrado else articulo.patronCifrado,
+                    patronIv = if (conservarClave) viejo.patronIv else articulo.patronIv,
                     creadoEn = viejo.creadoEn,
                 )
             )
@@ -201,6 +229,31 @@ class RegistroViewModel(
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ANULADO) }
 
     suspend fun deshacerEliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ACTIVO) }
+
+    /**
+     * Descifra la clave del teléfono de un empeño y deja anotado que se vio.
+     * Quien llama ya pidió la huella o la contraseña de la app.
+     */
+    suspend fun verClave(empenoId: Long): VistaClave = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(empenoId) ?: return@withContext VistaClave.SinClave
+        val articulo = articuloDao.porId(empeno.articuloId) ?: return@withContext VistaClave.SinClave
+        val datos = articulo.patronCifrado
+        val iv = articulo.patronIv
+        if (articulo.tipoBloqueo == TIPO_BLOQUEO_NINGUNO || datos == null || iv == null) {
+            return@withContext VistaClave.SinClave
+        }
+        val texto = runCatching { almacenClave?.descifrar(PatronCifrado(datos, iv)) }.getOrNull()
+            ?: return@withContext VistaClave.NoSePuedeLeer
+        val clave = ClaveGuardada.leer(articulo.tipoBloqueo, texto) ?: return@withContext VistaClave.NoSePuedeLeer
+        articuloDao.anotarVistaClave(VistaClaveEntidad(articuloId = articulo.id, fechaHora = ahora()))
+        VistaClave.Mostrar(clave)
+    }
+
+    /** Qué clase de clave tiene guardada un empeño ("PIN", "PATRON"...), o null si no tiene. */
+    suspend fun tipoDeClave(empenoId: Long): String? = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(empenoId) ?: return@withContext null
+        articuloDao.porId(empeno.articuloId)?.tipoBloqueo?.takeIf { it != TIPO_BLOQUEO_NINGUNO }
+    }
 
     /** Si la cédula ya existe, devuelve el cliente con su historial; si no, null. */
     suspend fun buscarCliente(cedula: String): ClienteConocido? = withContext(Dispatchers.IO) {

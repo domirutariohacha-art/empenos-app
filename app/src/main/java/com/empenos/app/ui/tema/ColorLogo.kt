@@ -17,3 +17,10 @@ fun colorVisible(color: Int): Int {
     val luminancia = 0.2126 * canal(16) + 0.7152 * canal(8) + 0.0722 * canal(0)
     return if (luminancia > 0.85) GRIS_OSCURO_LOGO else color
 }
+
+/**
+ * Colores de todas las partes de un logo. Solo si todo el logo es claro pasa a gris oscuro;
+ * si tiene partes de color, las blancas se dejan (son detalles sobre el color, como en Haojue).
+ */
+fun coloresVisibles(colores: List<Int>): List<Int> =
+    if (colores.all { colorVisible(it) != it }) colores.map(::colorVisible) else colores

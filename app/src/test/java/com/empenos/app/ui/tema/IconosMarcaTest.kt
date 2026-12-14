@@ -24,7 +24,7 @@ class IconosMarcaTest {
     @Test
     fun `marca sin logo da null`() {
         assertNull(IconosMarca.de("Infinix"))
-        assertNull(IconosMarca.de("AKT"))
+        assertNull(IconosMarca.de("Bera"))
         assertNull(IconosMarca.de(""))
     }
 
@@ -33,7 +33,8 @@ class IconosMarcaTest {
         val samsung = IconosMarca.de("Samsung")!!
         assertEquals(0xFF1428A0.toInt(), samsung.partes.single().color)
         assertTrue(samsung.partes.single().trazo.startsWith("M"))
-        assertEquals(24f, samsung.ancho)
+        // Se recorta el espacio vacío del cuadro de 24x24: Samsung es una palabra ancha.
+        assertTrue(samsung.ancho > samsung.alto * 3)
     }
 
     @Test
@@ -50,5 +51,26 @@ class IconosMarcaTest {
     fun `Hero trae sus partes rojas y negras`() {
         val colores = IconosMarca.de("Hero")!!.partes.map { it.color }.toSet()
         assertEquals(setOf(0xFFD9241C.toInt(), 0xFF000000.toInt()), colores)
+    }
+
+    @Test
+    fun `motos de Wikimedia Commons`() {
+        for (marca in listOf("AKT", "Auteco", "Haojue", "SYM", "CFMoto", "Royal Enfield", "Keeway")) {
+            assertNotNull(marca, IconosMarca.de(marca))
+        }
+    }
+
+    @Test
+    fun `Poco y Redmi tienen su propio logo`() {
+        assertNotNull(IconosMarca.de("Poco"))
+        assertNotNull(IconosMarca.de("Redmi"))
+        assertTrue(IconosMarca.de("Poco") != IconosMarca.de("Xiaomi"))
+    }
+
+    @Test
+    fun `los logos aplanados empiezan en la esquina`() {
+        val akt = IconosMarca.de("AKT")!!
+        assertEquals(2, akt.partes.map { it.color }.toSet().size)
+        assertTrue(akt.ancho > akt.alto)
     }
 }

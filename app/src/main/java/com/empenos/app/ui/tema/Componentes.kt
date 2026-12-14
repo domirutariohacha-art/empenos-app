@@ -1,5 +1,6 @@
 package com.empenos.app.ui.tema
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.SolidColor
@@ -294,7 +295,14 @@ object MilesConPuntos : VisualTransformation {
  * hasta tres veces el tamaño a lo ancho para no quedar diminutos.
  */
 @Composable
-fun LogoDeMarca(marca: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp) {
+fun LogoDeMarca(
+    marca: String,
+    modifier: Modifier = Modifier,
+    tamano: Dp = 18.dp,
+    maxProporcion: Float = 3f,
+    descripcion: String? = null,
+) {
+    LogosImagen.deMarca(marca)?.let { LogoEnImagen(it, modifier, tamano, maxProporcion, descripcion); return }
     val logo = IconosMarca.de(marca) ?: return
     val vector = remember(logo) {
         val constructor = ImageVector.Builder(
@@ -304,15 +312,37 @@ fun LogoDeMarca(marca: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp
             viewportWidth = logo.ancho,
             viewportHeight = logo.alto,
         ).addGroup(translationX = logo.moverX, translationY = logo.moverY)
-        logo.partes.forEach { parte ->
+        val colores = coloresVisibles(logo.partes.map { it.color })
+        logo.partes.forEachIndexed { i, parte ->
             constructor.addPath(
                 pathData = addPathNodes(parte.trazo),
                 pathFillType = if (parte.parImpar) PathFillType.EvenOdd else PathFillType.NonZero,
-                fill = SolidColor(Color(colorVisible(parte.color))),
+                fill = SolidColor(Color(colores[i])),
             )
         }
         constructor.clearGroup().build()
     }
-    val proporcion = (logo.ancho / logo.alto).coerceIn(0.5f, 3f)
-    Image(vector, contentDescription = null, modifier = modifier.height(tamano).width(tamano * proporcion))
+    val proporcion = (logo.ancho / logo.alto).coerceIn(0.5f, maxProporcion)
+    Image(vector, contentDescription = descripcion, modifier = modifier.height(tamano).width(tamano * proporcion))
+}
+
+/** Logo del artículo: el del modelo si lo tiene (NKD, TTR, CR4…); si no, el de la marca. */
+@Composable
+fun LogoDeArticulo(marca: String, modelo: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp) {
+    val delModelo = LogosImagen.deModelo(modelo)
+    if (delModelo != null) LogoEnImagen(delModelo, modifier, tamano) else LogoDeMarca(marca, modifier, tamano)
+}
+
+/** Logo que viene en imagen PNG, con el mismo alto que los de trazo y hasta tres veces de ancho. */
+@Composable
+private fun LogoEnImagen(
+    recurso: Int,
+    modifier: Modifier,
+    tamano: Dp,
+    maxProporcion: Float = 3f,
+    descripcion: String? = null,
+) {
+    val imagen = painterResource(recurso)
+    val proporcion = (imagen.intrinsicSize.width / imagen.intrinsicSize.height).coerceIn(0.5f, maxProporcion)
+    Image(imagen, contentDescription = descripcion, modifier = modifier.height(tamano).width(tamano * proporcion))
 }

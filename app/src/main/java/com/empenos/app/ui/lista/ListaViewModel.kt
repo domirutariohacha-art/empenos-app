@@ -24,6 +24,7 @@ data class FilaEmpeno(
     val monto: Long = 0,
     val tipo: String = "",
     val marca: String = "",
+    val modelo: String = "",
 )
 
 /**
@@ -66,6 +67,7 @@ class ListaViewModel(
             monto = monto,
             tipo = tipo,
             marca = marca,
+            modelo = modelo,
         )
     }
 

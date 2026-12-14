@@ -13,6 +13,8 @@ private val CATALOGO = mapOf(
     "MOTO" to listOf(
         "Yamaha", "AKT", "Bajaj", "Honda", "Suzuki", "TVS", "Hero", "Victory",
         "Kawasaki", "KTM", "Auteco", "Kymco", "Royal Enfield", "Benelli",
+        // Marcas que llegan de Venezuela
+        "Bera", "Empire Keeway", "Haojue", "Skygo", "Toro", "MD", "SYM", "CFMoto",
     ),
     "BICICLETA" to listOf(
         "GW", "Specialized", "Trek", "Giant", "Scott", "Cannondale", "Optimus",

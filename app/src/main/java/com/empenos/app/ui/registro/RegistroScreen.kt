@@ -1,6 +1,7 @@
 package com.empenos.app.ui.registro
 
 import com.empenos.app.ui.tema.LogoDeMarca
+import com.empenos.app.ui.tema.LogosConNombre
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -635,8 +636,13 @@ private fun SugerenciasMarca(marcas: List<String>, alElegir: (String) -> Unit) {
                         .border(1.dp, Marca.BordeCampo, RoundedCornerShape(5.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    LogoDeMarca(marca, modifier = Modifier.padding(end = 8.dp))
-                    Text(marca, color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
+                    if (LogosConNombre.incluye(marca)) {
+                        // El logo ya dice la marca: no se repite el nombre.
+                        LogoDeMarca(marca, tamano = 20.dp, maxProporcion = 5f, descripcion = marca)
+                    } else {
+                        LogoDeMarca(marca, modifier = Modifier.padding(end = 8.dp))
+                        Text(marca, color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }

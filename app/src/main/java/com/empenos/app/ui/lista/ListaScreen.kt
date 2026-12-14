@@ -200,7 +200,7 @@ private fun Resumen(alertas: List<Alerta>, elegida: Alerta?, alTocar: (Alerta) -
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (elegida == null) "Toca una cifra para ver solo esos, o un empeño para corregirlo." else "Toca la cifra otra vez para ver todos.",
+            if (elegida == null) "Toca una cifra para ver solo esos, o un empeño para cobrarlo o corregirlo." else "Toca la cifra otra vez para ver todos.",
             style = MaterialTheme.typography.bodySmall,
             color = Marca.Suave,
             modifier = Modifier.fillMaxWidth(),
@@ -238,7 +238,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
 
-    Tarjeta(alTocar = alTocar, etiquetaToque = "Corregir o eliminar") {
+    Tarjeta(alTocar = alTocar, etiquetaToque = "Ver empeño y cobrar") {
         Row(verticalAlignment = Alignment.Top) {
             LogoDeArticulo(fila.marca, fila.modelo, modifier = Modifier.padding(top = 2.dp, end = 10.dp), tamano = 22.dp)
             Column(modifier = Modifier.weight(1f)) {
@@ -258,11 +258,18 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Text(
-                formatoPesos(fila.monto),
-                style = MaterialTheme.typography.titleMedium,
-                color = Marca.GrisOscuro,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    formatoPesos(fila.debeHoy),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Marca.GrisOscuro,
+                )
+                Text(
+                    if (fila.enVenta) "prestado" else "debe hoy",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Marca.Suave,
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
         HorizontalDivider(color = Marca.Linea)
@@ -276,7 +283,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                textoVencimiento(fila.vencimiento, hoy),
+                if (fila.enVenta) "En venta" else textoVencimiento(fila.vencimiento, hoy),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = colorEstado,
                 modifier = Modifier.weight(1f),

@@ -71,4 +71,20 @@ class MigracionesTest {
         db.execSQL("INSERT INTO vistas_clave (articuloId, fechaHora) VALUES (1, 123)")
         assertEquals(1, entero("SELECT COUNT(*) FROM vistas_clave"))
     }
+
+    @Test
+    fun `la version 4 pone tasa, capital, periodo y un prestamo a cada empeno`() {
+        MIGRACION_2_3_SQL.forEach(db::execSQL)
+        // Un empeño de 30 días que empezó el 1 de diciembre de 2026 (en milisegundos).
+        val inicio = 1_796_083_200_000L
+        db.execSQL("UPDATE empenos SET monto = 250000, fechaInicio = $inicio, fechaVencimiento = ${inicio + 30L * 86_400_000L} WHERE id = 1")
+        MIGRACION_3_4_SQL.forEach(db::execSQL)
+        assertEquals(20, entero("SELECT tasa FROM empenos WHERE id = 1"))
+        assertEquals(250000, entero("SELECT capital FROM empenos WHERE id = 1"))
+        assertEquals(30, entero("SELECT plazoDias FROM empenos WHERE id = 1"))
+        assertEquals(1, entero("SELECT COUNT(*) FROM empenos WHERE id = 1 AND inicioPeriodo = $inicio"))
+        assertEquals(4, entero("SELECT COUNT(*) FROM movimientos WHERE tipo = 'PRESTAMO'"))
+        assertEquals(250000, entero("SELECT valor FROM movimientos WHERE empenoId = 1"))
+        assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
+    }
 }

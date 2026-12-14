@@ -3,6 +3,7 @@ package com.empenos.app.data.db
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Update
 
 @Dao
@@ -73,7 +74,7 @@ interface ConsultaDao {
     fun ultimaPorImei(imei: String): ConsultaImeiEntidad?
 }
 
-/** Una fila de la lista de empeños activos, ya unida con su artículo y su cliente. */
+/** Una fila de la lista de empeños activos o en venta, ya unida con su artículo y su cliente. */
 data class FilaCruda(
     val id: Long,
     val vencimiento: Long,
@@ -84,6 +85,10 @@ data class FilaCruda(
     val imei: String?,
     val nombreCliente: String,
     val cedula: String,
+    val estado: String = "ACTIVO",
+    val capital: Long = monto,
+    val tasa: Int = 20,
+    val inicioPeriodo: Long = 0,
 )
 
 @Dao
@@ -92,13 +97,42 @@ interface ListaDao {
         """
         SELECT e.id AS id, e.fechaVencimiento AS vencimiento, e.monto AS monto,
                a.tipo AS tipo, a.marca AS marca, a.modelo AS modelo, a.imei AS imei,
-               c.nombre AS nombreCliente, c.cedula AS cedula
+               c.nombre AS nombreCliente, c.cedula AS cedula,
+               e.estado AS estado, e.capital AS capital, e.tasa AS tasa, e.inicioPeriodo AS inicioPeriodo
         FROM empenos e
         JOIN articulos a ON a.id = e.articuloId
         JOIN clientes c ON c.id = e.clienteId
-        WHERE e.estado = 'ACTIVO'
+        WHERE e.estado IN ('ACTIVO', 'EN_VENTA')
         ORDER BY e.fechaVencimiento ASC
         """
     )
     fun activos(): List<FilaCruda>
+}
+
+/** Cobros de un empeño: el movimiento y el cambio del empeño van juntos o no va ninguno. */
+@Dao
+interface CobroDao {
+    @Insert
+    fun insertarMovimiento(movimiento: MovimientoEntidad): Long
+
+    /** Solo para corregir el PRESTAMO de un empeño que todavía no tiene ningún pago. */
+    @Update
+    fun actualizarMovimiento(movimiento: MovimientoEntidad)
+
+    @Update
+    fun actualizarEmpeno(empeno: EmpenoEntidad)
+
+    @Update
+    fun actualizarArticulo(articulo: ArticuloEntidad)
+
+    @Query("SELECT * FROM movimientos WHERE empenoId = :empenoId ORDER BY fecha ASC, id ASC")
+    fun movimientos(empenoId: Long): List<MovimientoEntidad>
+
+    /** Anota los movimientos y guarda el empeño (y el artículo, si cambia) en una sola transacción. */
+    @Transaction
+    fun aplicar(empeno: EmpenoEntidad, movimientos: List<MovimientoEntidad>, articulo: ArticuloEntidad? = null) {
+        movimientos.forEach { insertarMovimiento(it) }
+        actualizarEmpeno(empeno)
+        if (articulo != null) actualizarArticulo(articulo)
+    }
 }

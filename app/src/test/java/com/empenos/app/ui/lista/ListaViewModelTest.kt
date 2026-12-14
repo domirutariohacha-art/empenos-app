@@ -107,4 +107,29 @@ class ListaViewModelTest {
         vm.cargar("no existe")
         assertEquals(emptyList<Long>(), vm.empenos.value.map { it.id })
     }
+
+    @Test
+    fun `cada tarjeta dice cuanto debe hoy con su tasa y su capital`() = runBlocking {
+        val inicio = hoy.minusMonths(1).minusDays(10)
+        val fila = FilaCruda(
+            7, milis(hoy.plusDays(5)), 100_000, "CELULAR", "Samsung", "A15", null, "Ana", "1",
+            estado = "ACTIVO", capital = 100_000, tasa = 20, inicioPeriodo = milis(inicio),
+        )
+        val vm = ListaViewModel(listaDao = object : ListaDao { override fun activos() = listOf(fila) }, hoy = { hoy })
+        vm.cargar()
+        assertEquals(140_000, vm.empenos.value.single().debeHoy)
+    }
+
+    @Test
+    fun `un articulo en venta sale como en venta y entre los vencidos`() = runBlocking {
+        val fila = FilaCruda(
+            8, milis(hoy.minusDays(40)), 100_000, "MOTO", "AKT", "NKD", null, "Luis", "2",
+            estado = "EN_VENTA", capital = 100_000, tasa = 20, inicioPeriodo = milis(hoy.minusDays(70)),
+        )
+        val vm = ListaViewModel(listaDao = object : ListaDao { override fun activos() = listOf(fila) }, hoy = { hoy })
+        vm.cargar()
+        val enLista = vm.empenos.value.single()
+        assertTrue(enLista.enVenta)
+        assertEquals(Alerta.VENCIDO, enLista.alerta)
+    }
 }

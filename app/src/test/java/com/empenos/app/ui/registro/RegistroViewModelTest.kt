@@ -8,6 +8,8 @@ import com.empenos.app.data.db.ConsultaDao
 import com.empenos.app.data.db.ConsultaImeiEntidad
 import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
+import com.empenos.app.data.db.CobroDao
+import com.empenos.app.data.db.MovimientoEntidad
 import com.empenos.app.data.db.VistaClaveEntidad
 import com.empenos.app.domain.ClaveGuardada
 import com.empenos.app.domain.ClaveTelefono
@@ -34,6 +36,8 @@ class RegistroViewModelTest {
     private lateinit var consultas: MutableList<ConsultaImeiEntidad>
     private lateinit var remota: FakeConsulta
     private lateinit var vistas: MutableList<VistaClaveEntidad>
+    private lateinit var movs: MutableList<MovimientoEntidad>
+    private var tasa = 20
     private val almacen = AlmacenPatron(KeyGenerator.getInstance("AES").apply { init(256) }.generateKey())
 
     private val inicio = LocalDate.of(2026, 12, 13)
@@ -48,6 +52,8 @@ class RegistroViewModelTest {
         empenos = mutableListOf()
         consultas = mutableListOf()
         vistas = mutableListOf()
+        movs = mutableListOf()
+        tasa = 20
         remota = FakeConsulta(EstadoImei.Limpio)
     }
 
@@ -96,6 +102,16 @@ class RegistroViewModelTest {
         ahora = { ahora },
         lecturaFoto = { _, _ -> foto },
         almacenClave = almacen,
+        cobroDao = object : CobroDao {
+            override fun insertarMovimiento(movimiento: MovimientoEntidad): Long {
+                movs += movimiento.copy(id = movs.size + 1L); return movs.size.toLong()
+            }
+            override fun actualizarMovimiento(movimiento: MovimientoEntidad) { movs[movimiento.id.toInt() - 1] = movimiento }
+            override fun actualizarEmpeno(empeno: EmpenoEntidad) { empenos[empeno.id.toInt() - 1] = empeno }
+            override fun actualizarArticulo(articulo: ArticuloEntidad) { articulos[articulo.id.toInt() - 1] = articulo }
+            override fun movimientos(empenoId: Long): List<MovimientoEntidad> = movs.filter { it.empenoId == empenoId }
+        },
+        tasaActual = { tasa },
         buscarTac = { if (it.startsWith("86751306")) ModeloTac("XIAOMI", "Redmi 9A") else null },
     )
 
@@ -114,6 +130,50 @@ class RegistroViewModelTest {
         consultaColombia = consultaColombia,
         claveNueva = claveNueva,
     )
+
+    @Test
+    fun `un empeno nuevo guarda la tasa de hoy, su capital y anota el prestamo`() = runBlocking {
+        tasa = 15
+        vm().guardar(datos())
+        val empeno = empenos.single()
+        assertEquals(15, empeno.tasa)
+        assertEquals(250_000, empeno.capital)
+        assertEquals(empeno.fechaInicio, empeno.inicioPeriodo)
+        assertEquals(31, empeno.plazoDias)
+        assertEquals(listOf("PRESTAMO" to 250_000L), movs.map { it.tipo to it.valor })
+        assertEquals(1L, movs.single().empenoId)
+    }
+
+    @Test
+    fun `cambiar la tasa no toca un empeno que ya existe`() = runBlocking {
+        vm().guardar(datos())
+        tasa = 10
+        vm().guardar(datos().copy(modelo = "A15"), editando = 1)
+        assertEquals(20, empenos.single().tasa)
+    }
+
+    @Test
+    fun `corregir el monto antes de cualquier pago corrige tambien el prestamo`() = runBlocking {
+        vm().guardar(datos())
+        assertEquals(ResultadoGuardado.Guardado(1), vm().guardar(datos().copy(monto = 300_000), editando = 1))
+        assertEquals(300_000, empenos.single().capital)
+        assertEquals(listOf("PRESTAMO" to 300_000L), movs.map { it.tipo to it.valor })
+    }
+
+    @Test
+    fun `con pagos hechos no se cambia el monto ni las fechas, el resto si`() = runBlocking {
+        vm().guardar(datos())
+        movs += MovimientoEntidad(id = 2, empenoId = 1, tipo = "INTERES", valor = 50_000, fecha = ahora)
+        empenos[0] = empenos[0].copy(capital = 250_000, inicioPeriodo = ahora + 1)
+        assertEquals(
+            ResultadoGuardado.Error("Ya tiene pagos: el monto y las fechas no se pueden cambiar"),
+            vm().guardar(datos().copy(monto = 300_000), editando = 1),
+        )
+        assertEquals(ResultadoGuardado.Guardado(1), vm().guardar(datos().copy(modelo = "A15"), editando = 1))
+        assertEquals("A15", articulos.single().modelo)
+        assertEquals(ahora + 1, empenos.single().inicioPeriodo)
+        assertEquals(2, movs.size)
+    }
 
     @Test
     fun `carga un empeno guardado para editarlo`() = runBlocking {

@@ -10,8 +10,8 @@ interface Preferencias {
     fun ponerNumero(clave: String, valor: Long?)
 }
 
-class PreferenciasAndroid(contexto: Context) : Preferencias {
-    private val prefs = contexto.getSharedPreferences("cuenta", Context.MODE_PRIVATE)
+class PreferenciasAndroid(contexto: Context, archivo: String = "cuenta") : Preferencias {
+    private val prefs = contexto.getSharedPreferences(archivo, Context.MODE_PRIVATE)
 
     override fun texto(clave: String): String? = prefs.getString(clave, null)
 

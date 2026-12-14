@@ -19,6 +19,9 @@ import com.empenos.app.domain.validarFechas
 import com.empenos.app.red.ConsultaImeiRemota
 import com.empenos.app.red.EstadoImei
 import com.empenos.app.data.db.VistaClaveEntidad
+import com.empenos.app.data.db.CobroDao
+import com.empenos.app.data.db.MovimientoEntidad
+import java.time.temporal.ChronoUnit
 import com.empenos.app.domain.ClaveGuardada
 import com.empenos.app.seguridad.AlmacenPatron
 import com.empenos.app.seguridad.PatronCifrado
@@ -92,6 +95,9 @@ class RegistroViewModel(
     private val lecturaFoto: LecturaFoto? = null,
     private val buscarTac: (String) -> ModeloTac? = { null },
     private val almacenClave: AlmacenPatron? = null,
+    private val cobroDao: CobroDao? = null,
+    /** La tasa mensual que puso el dueño en Ajustes; cada empeño nuevo guarda la de ese día. */
+    private val tasaActual: () -> Int = { 20 },
 ) {
 
     /**
@@ -114,6 +120,17 @@ class RegistroViewModel(
                 return@withContext ResultadoGuardado.Error("Ese empeño ya no existe")
             }
             empeno to articulo
+        }
+        // Con pagos hechos, lo que pesa en la plata (monto y fechas) ya no se corrige: solo los datos.
+        val movimientosPrevios = anterior?.let { cobroDao?.movimientos(it.first.id) }.orEmpty()
+        val conPagos = movimientosPrevios.any { it.tipo != MOV_PRESTAMO }
+        if (anterior != null && conPagos) {
+            val viejo = anterior.first
+            if (datos.monto != viejo.monto || datos.fechaInicio.aMillis() != viejo.fechaInicio ||
+                datos.fechaVencimiento.aMillis() != viejo.fechaVencimiento
+            ) {
+                return@withContext ResultadoGuardado.Error("Ya tiene pagos: el monto y las fechas no se pueden cambiar")
+            }
         }
 
         val esCelular = datos.tipo == TIPO_CELULAR
@@ -194,11 +211,27 @@ class RegistroViewModel(
             fechaInicio = datos.fechaInicio.aMillis(),
             fechaVencimiento = datos.fechaVencimiento.aMillis(),
             estado = ESTADO_ACTIVO,
+            tasa = anterior?.first?.tasa ?: tasaActual(),
+            capital = datos.monto,
+            inicioPeriodo = datos.fechaInicio.aMillis(),
+            plazoDias = ChronoUnit.DAYS.between(datos.fechaInicio, datos.fechaVencimiento).toInt(),
         )
         val empenoId = if (anterior == null) {
-            empenoDao.insertar(empeno)
+            val id = empenoDao.insertar(empeno)
+            cobroDao?.insertarMovimiento(
+                MovimientoEntidad(empenoId = id, tipo = MOV_PRESTAMO, valor = datos.monto, fecha = empeno.fechaInicio)
+            )
+            id
+        } else if (conPagos) {
+            // Solo cambian el artículo y el cliente; la plata del empeño queda como está.
+            empenoDao.actualizar(anterior.first.copy(articuloId = articuloId, clienteId = clienteId))
+            anterior.first.id
         } else {
             empenoDao.actualizar(empeno.copy(id = anterior.first.id))
+            // Todavía sin pagos: es el mismo préstamo con el valor bien escrito.
+            movimientosPrevios.firstOrNull { it.tipo == MOV_PRESTAMO }?.let {
+                cobroDao?.actualizarMovimiento(it.copy(valor = datos.monto, fecha = empeno.fechaInicio))
+            }
             anterior.first.id
         }
         ResultadoGuardado.Guardado(empenoId)
@@ -224,6 +257,9 @@ class RegistroViewModel(
             fechaVencimiento = empeno.fechaVencimiento.aFecha(),
         )
     }
+
+    /** La tasa con la que se haría un empeño hoy, para la vista previa del registro. */
+    fun tasa(): Int = tasaActual()
 
     /** Saca el empeño de la lista. No se borra: queda ANULADO para poder deshacer. */
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ANULADO) }
@@ -333,6 +369,7 @@ class RegistroViewModel(
         const val TIPO_CELULAR = "CELULAR"
         private const val METODO_NINGUNO = "NINGUNO"
         private const val TIPO_BLOQUEO_NINGUNO = "NINGUNO"
+        private const val MOV_PRESTAMO = "PRESTAMO"
         private const val ESTADO_ACTIVO = "ACTIVO"
         private const val ESTADO_ANULADO = "ANULADO"
         private const val CONSULTA_AUTOMATICA = "APP"

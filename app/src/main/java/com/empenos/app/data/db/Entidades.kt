@@ -37,7 +37,16 @@ data class EmpenoEntidad(
     val monto: Long,
     val fechaInicio: Long,
     val fechaVencimiento: Long,
+    /** ACTIVO, ENTREGADO (pagó y se lo llevó), EN_VENTA, VENDIDO o ANULADO (eliminado). */
     val estado: String,
+    /** Interés mensual en %, el que regía cuando se hizo el empeño. Cambiar la tasa no toca los viejos. */
+    val tasa: Int = 20,
+    /** Lo que aún debe de capital. Baja con los abonos; queda en 0 al pagar y entregar. */
+    val capital: Long = monto,
+    /** Desde cuándo corre el interés: el inicio, o el último pago de intereses (renovar o abonar). */
+    val inicioPeriodo: Long = fechaInicio,
+    /** Días del plazo; al renovar o abonar vence de nuevo en este plazo. */
+    val plazoDias: Int = 30,
 )
 
 /** Registro de cada consulta de IMEI con su resultado, para tener evidencia. */
@@ -65,4 +74,18 @@ data class VistaClaveEntidad(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val articuloId: Long,
     val fechaHora: Long,
+)
+
+/**
+ * Cada movimiento de plata de un empeño. Las finanzas salen de aquí. Nunca se edita ni se borra.
+ * PRESTAMO sale de la caja; INTERES, ABONO, PAGO_CAPITAL y VENTA entran. El valor siempre es positivo.
+ */
+@Entity(tableName = "movimientos", indices = [Index(value = ["empenoId"])])
+data class MovimientoEntidad(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val empenoId: Long,
+    val tipo: String,
+    val valor: Long,
+    val fecha: Long,
+    val nota: String? = null,
 )

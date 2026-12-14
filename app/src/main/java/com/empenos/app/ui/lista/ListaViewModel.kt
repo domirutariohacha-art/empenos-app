@@ -4,6 +4,7 @@ import com.empenos.app.data.db.FilaCruda
 import com.empenos.app.data.db.ListaDao
 import com.empenos.app.domain.Alerta
 import com.empenos.app.domain.estadoAlerta
+import com.empenos.app.domain.deuda
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,9 @@ data class FilaEmpeno(
     val tipo: String = "",
     val marca: String = "",
     val modelo: String = "",
+    /** Capital + intereses a hoy; en venta, lo que se prestó. */
+    val debeHoy: Long = monto,
+    val enVenta: Boolean = false,
 )
 
 /**
@@ -56,6 +60,8 @@ class ListaViewModel(
 
     private fun FilaCruda.aFila(fechaHoy: LocalDate): FilaEmpeno {
         val vence = Instant.ofEpochMilli(vencimiento).atZone(ZoneId.systemDefault()).toLocalDate()
+        val enVenta = estado == "EN_VENTA"
+        val inicio = Instant.ofEpochMilli(inicioPeriodo).atZone(ZoneId.systemDefault()).toLocalDate()
         return FilaEmpeno(
             id = id,
             descripcion = "$tipo $marca $modelo".trim(),
@@ -68,6 +74,8 @@ class ListaViewModel(
             tipo = tipo,
             marca = marca,
             modelo = modelo,
+            debeHoy = if (enVenta) capital else deuda(capital, tasa, inicio, fechaHoy).total,
+            enVenta = enVenta,
         )
     }
 

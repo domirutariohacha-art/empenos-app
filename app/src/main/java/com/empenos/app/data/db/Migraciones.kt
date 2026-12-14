@@ -45,3 +45,27 @@ val MIGRACION_2_3 = object : Migration(2, 3) {
         MIGRACION_2_3_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/**
+ * Versión 3 -> 4: intereses y movimientos de plata.
+ * Los empeños que ya existen quedan al 20 %, con capital = lo prestado, el interés corriendo desde
+ * su inicio y el plazo que tenían. A cada uno se le anota su PRESTAMO para que la plata en la calle cuadre.
+ */
+val MIGRACION_3_4_SQL = listOf(
+    "ALTER TABLE empenos ADD COLUMN tasa INTEGER NOT NULL DEFAULT 20",
+    "ALTER TABLE empenos ADD COLUMN capital INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE empenos ADD COLUMN inicioPeriodo INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE empenos ADD COLUMN plazoDias INTEGER NOT NULL DEFAULT 30",
+    "UPDATE empenos SET capital = monto, inicioPeriodo = fechaInicio, " +
+        "plazoDias = MAX(1, CAST(ROUND((fechaVencimiento - fechaInicio) / 86400000.0) AS INTEGER))",
+    "CREATE TABLE IF NOT EXISTS `movimientos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`empenoId` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `valor` INTEGER NOT NULL, `fecha` INTEGER NOT NULL, `nota` TEXT)",
+    "CREATE INDEX IF NOT EXISTS `index_movimientos_empenoId` ON `movimientos` (`empenoId`)",
+    "INSERT INTO movimientos (empenoId, tipo, valor, fecha, nota) SELECT id, 'PRESTAMO', monto, fechaInicio, NULL FROM empenos",
+)
+
+val MIGRACION_3_4 = object : Migration(3, 4) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_3_4_SQL.forEach { connection.execSQL(it) }
+    }
+}

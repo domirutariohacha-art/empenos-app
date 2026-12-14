@@ -26,6 +26,10 @@ import com.empenos.app.seguridad.ResultadoCrear
 import com.empenos.app.seguridad.ResultadoEntrada
 import com.empenos.app.seguridad.pedirHuella
 import com.empenos.app.seguridad.AlmacenPatron
+import com.empenos.app.seguridad.AjustesCobro
+import com.empenos.app.ui.detalle.AjustesDialogo
+import com.empenos.app.ui.detalle.DetalleScreen
+import com.empenos.app.ui.detalle.DetalleViewModel
 import com.empenos.app.seguridad.ClaveKeystore
 import com.empenos.app.seguridad.puedeUsarHuella
 import com.empenos.app.ui.acceso.AccesoViewModel
@@ -100,6 +104,7 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     private val cuenta: CuentaLocal by lazy { CuentaLocal(PreferenciasAndroid(applicationContext)) }
+    private val ajustes: AjustesCobro by lazy { AjustesCobro(PreferenciasAndroid(applicationContext, "ajustes")) }
     private val recuperacion: Recuperacion by lazy {
         val configurado = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_CLAVE.isNotBlank()
         Recuperacion(cuenta, if (configurado) SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CLAVE) else null)
@@ -151,6 +156,17 @@ class MainActivity : FragmentActivity() {
                         lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL),
                         buscarTac = { basesTac.buscar(it) },
                         almacenClave = runCatching { AlmacenPatron(ClaveKeystore.obtener()) }.getOrNull(),
+                        cobroDao = base.cobroDao(),
+                        tasaActual = { ajustes.tasa },
+                    )
+                }
+                val detalle = remember {
+                    DetalleViewModel(
+                        empenoDao = base.empenoDao(),
+                        articuloDao = base.articuloDao(),
+                        clienteDao = base.clienteDao(),
+                        cobroDao = base.cobroDao(),
+                        diasEspera = { ajustes.diasEspera },
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
@@ -160,6 +176,8 @@ class MainActivity : FragmentActivity() {
                     guardado.SaveableStateProvider("app") { Aplicacion(
                             registro,
                             lista,
+                            detalle,
+                            ajustes,
                             alBloquear = { estado.bloquear() },
                             correoGoogle = { cuenta.correoGoogle() },
                             alVincular = ::vincularDesdeMenu,
@@ -360,6 +378,8 @@ private enum class Pantalla(val texto: String) { REGISTRO("Nuevo empeño"), LIST
 private fun Aplicacion(
     registro: RegistroViewModel,
     lista: ListaViewModel,
+    detalle: DetalleViewModel,
+    ajustes: AjustesCobro,
     alBloquear: () -> Unit,
     correoGoogle: () -> String?,
     alVincular: suspend () -> String?,
@@ -377,13 +397,18 @@ private fun Aplicacion(
     val historial = historialTexto.split(",").filter { it.isNotEmpty() }.map { Pantalla.valueOf(it) }
     // Empeño que se está corrigiendo (se abre desde la lista); null si no se corrige ninguno.
     var editando by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Empeño abierto en el detalle (se abre al tocarlo en la lista); null si no hay ninguno.
+    var viendo by rememberSaveable { mutableStateOf<Long?>(null) }
     var versionLista by remember { mutableIntStateOf(0) }
+    var verAjustes by remember { mutableStateOf(false) }
     fun cerrarEdicion() {
         editando?.let { estados.removeState("EDITAR-$it") }
         editando = null
+        versionLista++
     }
     fun cambiar(nueva: Pantalla) {
         cerrarEdicion()
+        viendo = null
         historialTexto = irA(historial, pantalla, nueva).joinToString(",") { it.name }
         pantalla = nueva
     }
@@ -405,7 +430,21 @@ private fun Aplicacion(
     }
 
     // Va después de los otros: mientras se corrige, atrás vuelve a la lista sin guardar.
+    BackHandler(enabled = editando == null && viendo != null) { viendo = null }
     BackHandler(enabled = editando != null) { cerrarEdicion() }
+
+    fun avisar(texto: String) {
+        alcance.launch {
+            avisos.currentSnackbarData?.dismiss()
+            avisos.showSnackbar(texto, duration = SnackbarDuration.Long)
+        }
+    }
+    if (verAjustes) {
+        AjustesDialogo(ajustes) { guardado ->
+            verAjustes = false
+            if (guardado) avisar("Ajustes guardados: ${ajustes.tasa} % mensual, ${ajustes.diasEspera} días de espera")
+        }
+    }
 
     // Vincular o cambiar la cuenta de Google pide la contraseña: si alguien toma la app abierta,
     // no puede poner su propia cuenta para "recuperar" la contraseña después.
@@ -435,6 +474,7 @@ private fun Aplicacion(
                 alBloquear = alBloquear,
                 correoGoogle = correoGoogle,
                 alPedirClave = { confirmarVinculo = true },
+                alAjustes = { verAjustes = true },
             )
         },
         bottomBar = { MenuInferior(pantalla) { cambiar(it) } },
@@ -476,6 +516,7 @@ private fun Aplicacion(
                         },
                         alEliminar = { id ->
                             cerrarEdicion()
+                            viendo = null
                             alcance.launch {
                                 avisos.currentSnackbarData?.dismiss()
                                 val respuesta = avisos.showSnackbar(
@@ -492,6 +533,16 @@ private fun Aplicacion(
                         alCancelar = ::cerrarEdicion,
                     )
                 }
+            } else if (viendo != null) {
+                DetalleScreen(
+                    viewModel = detalle,
+                    empenoId = viendo!!,
+                    alVolver = { viendo = null; versionLista++ },
+                    alCorregir = { id -> editando = id },
+                    alTerminar = { mensaje -> viendo = null; versionLista++; avisar(mensaje) },
+                    alAvisar = ::avisar,
+                    version = versionLista,
+                )
             } else estados.SaveableStateProvider(pantalla.name) {
             when (pantalla) {
                 Pantalla.REGISTRO -> RegistroScreen(
@@ -510,7 +561,7 @@ private fun Aplicacion(
                 Pantalla.LISTA -> ListaScreen(
                     viewModel = lista,
                     alIrARegistro = { cambiar(Pantalla.REGISTRO) },
-                    alEditar = { id -> editando = id },
+                    alEditar = { id -> viendo = id },
                     version = versionLista,
                 )
             }
@@ -521,7 +572,12 @@ private fun Aplicacion(
 
 /** Franja azul profundo detrás de la barra de estado y barra azul con el logo blanco. */
 @Composable
-private fun BarraSuperior(alBloquear: () -> Unit, correoGoogle: () -> String?, alPedirClave: () -> Unit) {
+private fun BarraSuperior(
+    alBloquear: () -> Unit,
+    correoGoogle: () -> String?,
+    alPedirClave: () -> Unit,
+    alAjustes: () -> Unit,
+) {
     var menuAbierto by remember { mutableStateOf(false) }
     Column {
         Box(
@@ -569,6 +625,11 @@ private fun BarraSuperior(alBloquear: () -> Unit, correoGoogle: () -> String?, a
                             leadingIcon = {
                                 Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.size(20.dp))
                             },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ajustes de cobro") },
+                            onClick = { menuAbierto = false; alAjustes() },
                             modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }

@@ -511,13 +511,18 @@ fun RegistroScreen(
             Spacer(Modifier.height(12.dp))
             val montoNumero = monto.toLongOrNull() ?: 0
             val avaluoNumero = avaluo.toLongOrNull() ?: 0
+            val tasaHoy = viewModel.tasa()
             Campo(
                 monto, { monto = it.filter(Char::isDigit).take(12) }, "Monto prestado",
                 error = errorMonto, prefijo = "$", transformacion = MilesConPuntos,
-                ayuda = if (avaluoNumero > 0 && montoNumero > avaluoNumero) {
-                    "Ojo: supera el avalúo (${formatoPesos(avaluoNumero)})"
-                } else {
-                    null
+                ayuda = when {
+                    avaluoNumero > 0 && montoNumero > avaluoNumero -> "Ojo: supera el avalúo (${formatoPesos(avaluoNumero)})"
+                    // Vista previa con la tasa de hoy; al corregir, el empeño conserva la suya.
+                    editando == null && montoNumero > 0 -> {
+                        val interes = (montoNumero * tasaHoy + 50) / 100
+                        "Devuelve ${formatoPesos(montoNumero + interes)} al mes · ${formatoPesos(interes)} de interés ($tasaHoy %)"
+                    }
+                    else -> null
                 },
                 teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             )

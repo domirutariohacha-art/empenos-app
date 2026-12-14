@@ -1,5 +1,9 @@
 package com.empenos.app.ui.tema
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -280,4 +284,23 @@ object MilesConPuntos : VisualTransformation {
         }
         return TransformedText(AnnotatedString(conFormato), mapeo)
     }
+}
+
+/**
+ * Logo de la marca (de Simple Icons) con su color oficial, o nada si no hay logo para esa marca.
+ * Es una excepción del manual, como Excel, PDF y Google: los logos de otras marcas no se recolorean.
+ */
+@Composable
+fun LogoDeMarca(marca: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp) {
+    val logo = IconosMarca.de(marca) ?: return
+    val vector = remember(logo) {
+        ImageVector.Builder(
+            name = logo.titulo,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).addPath(pathData = addPathNodes(logo.trazo), fill = SolidColor(Color(logo.color))).build()
+    }
+    Image(vector, contentDescription = null, modifier = modifier.size(tamano))
 }

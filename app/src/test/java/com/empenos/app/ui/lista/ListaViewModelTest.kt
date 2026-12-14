@@ -59,6 +59,13 @@ class ListaViewModelTest {
     }
 
     @Test
+    fun `trae la marca sola para buscar su logo`() = runBlocking {
+        val vm = vm()
+        vm.cargar()
+        assertEquals("Yamaha", vm.empenos.value.first().marca)
+    }
+
+    @Test
     fun `describe el articulo con tipo, marca y modelo`() = runBlocking {
         val vm = vm()
         vm.cargar()

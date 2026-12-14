@@ -1,5 +1,6 @@
 package com.empenos.app.ui.lista
 
+import com.empenos.app.ui.tema.LogoDeMarca
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -239,6 +240,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
 
     Tarjeta(alTocar = alTocar, etiquetaToque = "Corregir o eliminar") {
         Row(verticalAlignment = Alignment.Top) {
+            LogoDeMarca(fila.marca, modifier = Modifier.padding(top = 2.dp, end = 10.dp), tamano = 22.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     articulo,

@@ -1,5 +1,6 @@
 package com.empenos.app.ui.registro
 
+import com.empenos.app.ui.tema.LogoDeMarca
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -627,15 +628,16 @@ private fun SugerenciasMarca(marcas: List<String>, alElegir: (String) -> Unit) {
                     .clickable(onClickLabel = "Usar la marca $marca") { alElegir(marca) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    marca,
-                    color = Marca.Azul,
-                    style = MaterialTheme.typography.labelLarge,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .background(Marca.Blanco, RoundedCornerShape(5.dp))
                         .border(1.dp, Marca.BordeCampo, RoundedCornerShape(5.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+                ) {
+                    LogoDeMarca(marca, modifier = Modifier.padding(end = 8.dp))
+                    Text(marca, color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }

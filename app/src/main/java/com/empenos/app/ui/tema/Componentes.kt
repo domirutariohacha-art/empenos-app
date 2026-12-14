@@ -1,5 +1,6 @@
 package com.empenos.app.ui.tema
 
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -287,20 +288,31 @@ object MilesConPuntos : VisualTransformation {
 }
 
 /**
- * Logo de la marca (de Simple Icons) con su color oficial, o nada si no hay logo para esa marca.
- * Es una excepción del manual, como Excel, PDF y Google: los logos de otras marcas no se recolorean.
+ * Logo de la marca con sus colores oficiales, o nada si no hay logo para esa marca.
+ * Es una excepción del manual, como Excel, PDF y Google: los logos de otras marcas no se recolorean
+ * (solo los blancos pasan a gris oscuro para que se vean). Los logos anchos, como Tecno, ocupan
+ * hasta tres veces el tamaño a lo ancho para no quedar diminutos.
  */
 @Composable
 fun LogoDeMarca(marca: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp) {
     val logo = IconosMarca.de(marca) ?: return
     val vector = remember(logo) {
-        ImageVector.Builder(
+        val constructor = ImageVector.Builder(
             name = logo.titulo,
             defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).addPath(pathData = addPathNodes(logo.trazo), fill = SolidColor(Color(colorVisible(logo.color)))).build()
+            defaultHeight = 24.dp * (logo.alto / logo.ancho),
+            viewportWidth = logo.ancho,
+            viewportHeight = logo.alto,
+        ).addGroup(translationX = logo.moverX, translationY = logo.moverY)
+        logo.partes.forEach { parte ->
+            constructor.addPath(
+                pathData = addPathNodes(parte.trazo),
+                pathFillType = if (parte.parImpar) PathFillType.EvenOdd else PathFillType.NonZero,
+                fill = SolidColor(Color(colorVisible(parte.color))),
+            )
+        }
+        constructor.clearGroup().build()
     }
-    Image(vector, contentDescription = null, modifier = modifier.size(tamano))
+    val proporcion = (logo.ancho / logo.alto).coerceIn(0.5f, 3f)
+    Image(vector, contentDescription = null, modifier = modifier.height(tamano).width(tamano * proporcion))
 }

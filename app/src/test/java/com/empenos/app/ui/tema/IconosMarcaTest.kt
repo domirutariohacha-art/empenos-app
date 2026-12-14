@@ -23,7 +23,7 @@ class IconosMarcaTest {
 
     @Test
     fun `marca sin logo da null`() {
-        assertNull(IconosMarca.de("Tecno"))
+        assertNull(IconosMarca.de("Infinix"))
         assertNull(IconosMarca.de("AKT"))
         assertNull(IconosMarca.de(""))
     }
@@ -31,7 +31,24 @@ class IconosMarcaTest {
     @Test
     fun `cada logo trae el color oficial y su trazo`() {
         val samsung = IconosMarca.de("Samsung")!!
-        assertEquals(0xFF1428A0.toInt(), samsung.color)
-        assertTrue(samsung.trazo.startsWith("M"))
+        assertEquals(0xFF1428A0.toInt(), samsung.partes.single().color)
+        assertTrue(samsung.partes.single().trazo.startsWith("M"))
+        assertEquals(24f, samsung.ancho)
+    }
+
+    @Test
+    fun `Tecno, ZTE, Bajaj y Hero vienen de theSVG con su propio tamano`() {
+        val tecno = IconosMarca.de("Tecno")!!
+        assertEquals(0xFF0064FE.toInt(), tecno.partes.single().color)
+        assertTrue(tecno.partes.single().parImpar)
+        assertTrue(tecno.ancho > tecno.alto)
+        assertNotNull(IconosMarca.de("ZTE"))
+        assertNotNull(IconosMarca.de("Bajaj"))
+    }
+
+    @Test
+    fun `Hero trae sus partes rojas y negras`() {
+        val colores = IconosMarca.de("Hero")!!.partes.map { it.color }.toSet()
+        assertEquals(setOf(0xFFD9241C.toInt(), 0xFF000000.toInt()), colores)
     }
 }

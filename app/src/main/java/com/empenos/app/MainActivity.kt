@@ -85,6 +85,7 @@ import com.empenos.app.domain.BaseTac
 import com.empenos.app.domain.BasesTac
 import com.empenos.app.red.ClienteFoto
 import com.empenos.app.red.ClientePreguntas
+import com.empenos.app.red.despertarServidor
 import com.empenos.app.ui.LocalPreguntas
 import androidx.compose.runtime.CompositionLocalProvider
 import com.empenos.app.red.ClienteImei
@@ -98,6 +99,7 @@ import com.empenos.app.seguridad.ResultadoRecuperar
 import com.empenos.app.seguridad.Recuperacion
 import com.empenos.app.red.SupabaseAuth
 import com.empenos.app.ui.lista.ListaScreen
+import com.empenos.app.ui.mas.MasScreen
 import com.empenos.app.ui.lista.ListaViewModel
 import com.empenos.app.ui.registro.RegistroScreen
 import com.empenos.app.ui.registro.RegistroViewModel
@@ -167,8 +169,8 @@ class MainActivity : FragmentActivity() {
                         articuloDao = base.articuloDao(),
                         empenoDao = base.empenoDao(),
                         consultaDao = base.consultaDao(),
-                        consultaRemota = ClienteImei(AppConfig.SERVER_BASE_URL),
-                        lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL),
+                        consultaRemota = ClienteImei(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE),
+                        lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE),
                         buscarTac = { basesTac.buscar(it) },
                         almacenClave = runCatching { AlmacenPatron(ClaveKeystore.obtener()) }.getOrNull(),
                         cobroDao = base.cobroDao(),
@@ -187,7 +189,9 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
-                val preguntas = remember { ClientePreguntas(AppConfig.SERVER_BASE_URL) }
+                val preguntas = remember { ClientePreguntas(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE) }
+                // El servidor gratis duerme cuando no se usa: se despierta apenas se abre la app.
+                LaunchedEffect(Unit) { despertarServidor(AppConfig.SERVER_BASE_URL) }
                 // Bloqueada, la app no se dibuja (ni sus ventanas, cámara o teclado); lo escrito se guarda aparte.
                 val guardado = rememberSaveableStateHolder()
                 if (estado.abierta) {
@@ -390,7 +394,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Pantalla(val texto: String) { REGISTRO("Nuevo empeño"), LISTA("Empeños") }
+private enum class Pantalla(val texto: String) { REGISTRO("Nuevo empeño"), LISTA("Empeños"), MAS("Más") }
 
 @Composable
 private fun Aplicacion(
@@ -467,6 +471,8 @@ private fun Aplicacion(
     // Vincular o cambiar la cuenta de Google pide la contraseña: si alguien toma la app abierta,
     // no puede poner su propia cuenta para "recuperar" la contraseña después.
     var confirmarVinculo by rememberSaveable { mutableStateOf(false) }
+    // Sube al terminar de vincular, para que la pestaña Más muestre el correo nuevo.
+    var cuentaCambiada by remember { mutableIntStateOf(0) }
     if (confirmarVinculo) {
         ConfirmarClaveDialogo(
             titulo = if (correoGoogle() == null) "Vincular cuenta de Google" else "Cambiar cuenta de Google",
@@ -474,7 +480,9 @@ private fun Aplicacion(
             alConfirmar = {
                 confirmarVinculo = false
                 alcance.launch {
-                    alVincular()?.let {
+                    val mensaje = alVincular()
+                    cuentaCambiada++
+                    mensaje?.let {
                         avisos.currentSnackbarData?.dismiss()
                         avisos.showSnackbar(it, duration = SnackbarDuration.Long)
                     }
@@ -488,12 +496,7 @@ private fun Aplicacion(
         modifier = Modifier.fillMaxSize(),
         containerColor = Marca.GrisClaro,
         topBar = {
-            BarraSuperior(
-                alBloquear = alBloquear,
-                correoGoogle = correoGoogle,
-                alPedirClave = { confirmarVinculo = true },
-                alAjustes = { verAjustes = true },
-            )
+            BarraSuperior(alBloquear = alBloquear)
         },
         bottomBar = { MenuInferior(pantalla) { cambiar(it) } },
         snackbarHost = {
@@ -582,6 +585,16 @@ private fun Aplicacion(
                     alEditar = { id -> viendo = id },
                     version = versionLista,
                 )
+                Pantalla.MAS -> {
+                    val correo = remember(cuentaCambiada) { correoGoogle() }
+                    MasScreen(
+                    buscarModelo = { registro.modeloPorImei(it) },
+                    resumenCobro = "${ajustes.tasa} % mensual · ${ajustes.diasEspera} días de espera",
+                    correoGoogle = correo?.let(::ocultarCorreo),
+                    alAjustesCobro = { verAjustes = true },
+                    alCuentaGoogle = { confirmarVinculo = true },
+                )
+                }
             }
             }
         }
@@ -590,13 +603,7 @@ private fun Aplicacion(
 
 /** Franja azul profundo detrás de la barra de estado y barra azul con el logo blanco. */
 @Composable
-private fun BarraSuperior(
-    alBloquear: () -> Unit,
-    correoGoogle: () -> String?,
-    alPedirClave: () -> Unit,
-    alAjustes: () -> Unit,
-) {
-    var menuAbierto by remember { mutableStateOf(false) }
+private fun BarraSuperior(alBloquear: () -> Unit) {
     Column {
         Box(
             Modifier
@@ -618,46 +625,12 @@ private fun BarraSuperior(
                 IconButton(onClick = alBloquear) {
                     Icon(Iconos.Candado, contentDescription = "Bloquear la app", tint = Color.White)
                 }
-                Box {
-                    IconButton(onClick = { menuAbierto = true }) {
-                        Icon(Iconos.Opciones, contentDescription = "Más opciones", tint = Color.White)
-                    }
-                    DropdownMenu(
-                        expanded = menuAbierto,
-                        onDismissRequest = { menuAbierto = false },
-                        containerColor = Marca.Blanco,
-                    ) {
-                        // Se lee al abrir: así muestra la cuenta recién vinculada.
-                        val correo = correoGoogle()
-                        if (correo != null) {
-                            Text(
-                                "Recuperas la contraseña con ${ocultarCorreo(correo)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Marca.Suave,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(if (correo == null) "Vincular cuenta de Google" else "Cambiar cuenta de Google") },
-                            onClick = { menuAbierto = false; alPedirClave() },
-                            leadingIcon = {
-                                Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.size(20.dp))
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Ajustes de cobro") },
-                            onClick = { menuAbierto = false; alAjustes() },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
-                    }
-                }
             }
         }
     }
 }
 
-/** Menú inferior de dos destinos; el activo en azul, sin fondo de color. */
+/** Menú inferior de tres destinos; el activo en azul, sin fondo de color. */
 @Composable
 private fun MenuInferior(actual: Pantalla, alElegir: (Pantalla) -> Unit) {
     Column {
@@ -669,7 +642,11 @@ private fun MenuInferior(actual: Pantalla, alElegir: (Pantalla) -> Unit) {
                     onClick = { alElegir(destino) },
                     icon = {
                         Icon(
-                            if (destino == Pantalla.REGISTRO) Iconos.Mas else Iconos.Lista,
+                            when (destino) {
+                                Pantalla.REGISTRO -> Iconos.Mas
+                                Pantalla.LISTA -> Iconos.Lista
+                                Pantalla.MAS -> Iconos.Opciones
+                            },
                             contentDescription = null,
                         )
                     },

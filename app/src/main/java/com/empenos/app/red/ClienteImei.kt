@@ -15,6 +15,8 @@ import java.net.URL
  */
 class ClienteImei(
     private val baseUrl: String,
+    /** Clave de la app para el servidor en internet; vacía cuando el servidor está en el computador. */
+    private val claveApp: String = "",
     private val tiempoLimiteMs: Int = 8_000
 ) : ConsultaImeiRemota {
     override suspend fun consultar(imei: String): EstadoImei = withContext(Dispatchers.IO) {
@@ -30,6 +32,7 @@ class ClienteImei(
                 conexion.connectTimeout = tiempoLimiteMs
                 conexion.readTimeout = tiempoLimiteMs
                 conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                if (claveApp.isNotBlank()) conexion.setRequestProperty("X-Clave-App", claveApp)
                 conexion.outputStream.use { it.write("""{"imei":"${validado.imei}"}""".toByteArray(Charsets.UTF_8)) }
 
                 if (conexion.responseCode != HttpURLConnection.HTTP_OK) {

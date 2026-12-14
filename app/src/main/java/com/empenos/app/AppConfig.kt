@@ -10,4 +10,7 @@ object AppConfig {
     // Servidor propio (IMEI y lectura de fotos). Se define en app/build.gradle.kts:
     // en pruebas apunta al computador por el cable USB; la URL real está pendiente.
     val SERVER_BASE_URL: String = BuildConfig.SERVER_BASE_URL
+
+    /** Clave que el servidor en internet pide en cada consulta (sale de local.properties, no está en el código). */
+    val SERVER_CLAVE: String = BuildConfig.SERVER_CLAVE
 }

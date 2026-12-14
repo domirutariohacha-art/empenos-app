@@ -3,13 +3,21 @@ import { crearIdentificadorDesdeEntorno } from "./identificador.ts";
 import { crearFuenteDesdeEntorno } from "./gsmarena.ts";
 import { crearRespondedorDesdeEntorno } from "./preguntas.ts";
 import { crearProveedorDesdeEntorno } from "./proveedor.ts";
+import { leerSeguridad } from "./seguridad.ts";
 
-const puerto = Number(process.env.PUERTO ?? 3000);
+// El hospedaje en internet da el puerto en PORT; en el computador se usa PUERTO o el 3000.
+const puerto = Number(process.env.PORT ?? process.env.PUERTO ?? 3000);
+const seguridad = leerSeguridad(process.env);
 const proveedor = crearProveedorDesdeEntorno(process.env);
 const identificador = crearIdentificadorDesdeEntorno(process.env);
 const preguntas = { fuente: crearFuenteDesdeEntorno(process.env), respondedor: crearRespondedorDesdeEntorno(process.env) };
-crearServidor(proveedor, identificador, preguntas).listen(puerto, () => {
+crearServidor(proveedor, identificador, preguntas, seguridad).listen(puerto, () => {
   console.log(`Servidor de consultas IMEI en el puerto ${puerto}`);
+  console.log(
+    seguridad.claveApp
+      ? `Solo atiende a la app con su clave · máximo ${seguridad.limiteDia} consultas pagadas al día`
+      : "Sin APP_CLAVE: atiende a cualquiera (solo para usarlo en el computador)",
+  );
   console.log(identificador ? "Lectura de fotos activada" : "Lectura de fotos apagada (falta NVIDIA_CLAVE)");
   console.log(
     preguntas.fuente && preguntas.respondedor

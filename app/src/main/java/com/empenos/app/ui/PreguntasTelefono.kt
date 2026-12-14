@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -65,15 +66,18 @@ private val PREGUNTAS_RAPIDAS = listOf(
 
 private data class Conversacion(val pregunta: String, val resultado: ResultadoPregunta)
 
-/** Botón para preguntarle a la IA sobre el teléfono, con la ficha de GSMArena. */
+/** ¿Se puede preguntar? Hace falta el servidor y saber marca y modelo. */
 @Composable
-fun BotonPreguntarTelefono(marca: String, modelo: String, modifier: Modifier = Modifier) {
-    val preguntas = LocalPreguntas.current ?: return
-    if (marca.isBlank() || modelo.isBlank()) return
-    var abierta by rememberSaveable { mutableStateOf(false) }
+fun puedePreguntar(marca: String, modelo: String): Boolean =
+    LocalPreguntas.current != null && marca.isNotBlank() && modelo.isNotBlank()
+
+/** Fila para abrir las preguntas a la IA. */
+@Composable
+fun FilaPreguntarTelefono(activo: Boolean, alTocar: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clickable(role = Role.Button, onClick = { abierta = true })
+            .clickable(enabled = activo, role = Role.Button, onClick = alTocar)
+            .alpha(if (activo) 1f else 0.45f)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -88,10 +92,29 @@ fun BotonPreguntarTelefono(marca: String, modelo: String, modifier: Modifier = M
                 color = Marca.Azul,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
             )
-            Text("Con IA de NVIDIA y la ficha de GSMArena", color = Marca.Suave, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (activo) "Con IA de NVIDIA y la ficha de GSMArena" else "Primero hay que saber la marca y el modelo",
+                color = Marca.Suave,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
-    if (abierta) HojaPreguntas(marca.trim(), modelo.trim(), preguntas, alCerrar = { abierta = false })
+}
+
+/** Botón y hoja juntos, para el detalle del empeño. */
+@Composable
+fun BotonPreguntarTelefono(marca: String, modelo: String, modifier: Modifier = Modifier) {
+    if (!puedePreguntar(marca, modelo)) return
+    var abierta by rememberSaveable { mutableStateOf(false) }
+    FilaPreguntarTelefono(activo = true, alTocar = { abierta = true }, modifier = modifier)
+    if (abierta) HojaPreguntasTelefono(marca, modelo, alCerrar = { abierta = false })
+}
+
+/** Hoja de preguntas. Si no hay servidor configurado, no muestra nada. */
+@Composable
+fun HojaPreguntasTelefono(marca: String, modelo: String, alCerrar: () -> Unit) {
+    val preguntas = LocalPreguntas.current ?: return
+    HojaPreguntas(marca.trim(), modelo.trim(), preguntas, alCerrar)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

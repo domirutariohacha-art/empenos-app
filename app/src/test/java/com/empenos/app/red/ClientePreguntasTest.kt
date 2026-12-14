@@ -15,11 +15,13 @@ class ClientePreguntasTest {
     private var respuesta = """{"respuesta":"Trae 8 GB de RAM.","fuente":{"titulo":"Tecno Camon 40 Pro","url":"https://www.gsmarena.com/tecno_camon_40_pro_5g-13695.php","sitio":"GSMArena"}}"""
     private var codigo = 200
     private var cuerpoRecibido = ""
+    private var claveRecibida: String? = null
 
     @Before
     fun arrancarServidor() {
         servidor = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         servidor.createContext("/telefono/preguntar") { exchange ->
+            claveRecibida = exchange.requestHeaders.getFirst("X-Clave-App")
             cuerpoRecibido = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val bytes = respuesta.toByteArray(Charsets.UTF_8)
             exchange.sendResponseHeaders(codigo, bytes.size.toLong())
@@ -36,6 +38,14 @@ class ClientePreguntasTest {
     fun `envia marca, modelo y pregunta en JSON aunque tengan comillas y tildes`() = runBlocking {
         ClientePreguntas(baseUrl).preguntar("Tecno", "Camon 40 \"Pro\"", "¿Cuánta RAM?\nY memoria")
         assertEquals("""{"marca":"Tecno","modelo":"Camon 40 \"Pro\"","pregunta":"¿Cuánta RAM?\nY memoria"}""", cuerpoRecibido)
+    }
+
+    @Test
+    fun `manda la clave de la app solo si la tiene`() = runBlocking {
+        ClientePreguntas(baseUrl, "clave-de-la-app-de-prueba").preguntar("Tecno", "Spark", "¿RAM?")
+        assertEquals("clave-de-la-app-de-prueba", claveRecibida)
+        ClientePreguntas(baseUrl).preguntar("Tecno", "Spark", "¿RAM?")
+        assertEquals(null, claveRecibida)
     }
 
     @Test

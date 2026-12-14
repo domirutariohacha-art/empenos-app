@@ -27,16 +27,18 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"${propiedadLocal("supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CLAVE", "\"${propiedadLocal("supabase.publishableKey")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propiedadLocal("google.webClientId")}\"")
+        // Servidor en internet: su dirección y la clave de la app van en local.properties (servidor.url, servidor.clave).
+        buildConfigField("String", "SERVER_CLAVE", "\"${propiedadLocal("servidor.clave")}\"")
     }
 
     buildTypes {
         debug {
-            // El servidor corre en el computador; "adb reverse tcp:3000 tcp:3000" lo pasa por el cable.
-            buildConfigField("String", "SERVER_BASE_URL", "\"http://127.0.0.1:3000/\"")
+            // Sin servidor.url, usa el del computador por el cable ("adb reverse tcp:3000 tcp:3000").
+            buildConfigField("String", "SERVER_BASE_URL", "\"${propiedadLocal("servidor.url").ifBlank { "http://127.0.0.1:3000/" }}\"")
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "SERVER_BASE_URL", "\"https://servidor-pendiente.example/\"")
+            buildConfigField("String", "SERVER_BASE_URL", "\"${propiedadLocal("servidor.url").ifBlank { "https://servidor-pendiente.example/" }}\"")
         }
     }
 

@@ -200,7 +200,7 @@ fun VincularGoogleScreen(cargando: Boolean, mensaje: String?, alVincular: () -> 
         AlertDialog(
             onDismissRequest = { confirmarSalto = false },
             title = { Text("¿Seguir sin vincular?") },
-            text = { Text("Mientras no la vincules, no hay forma de recuperar la contraseña. Puedes hacerlo después desde el menú de tres puntos, arriba a la derecha.") },
+            text = { Text("Mientras no la vincules, no hay forma de recuperar la contraseña. Puedes hacerlo después desde la pestaña Más.") },
             confirmButton = { TextButton(onClick = { confirmarSalto = false; alSaltar() }) { Text("Saltar", color = Marca.Azul) } },
             dismissButton = { TextButton(onClick = { confirmarSalto = false }) { Text("Volver", color = Marca.Azul) } },
             containerColor = Marca.Blanco,

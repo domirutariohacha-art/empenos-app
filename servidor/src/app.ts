@@ -4,6 +4,9 @@ import type { ProveedorImei } from "./proveedor.ts";
 import type { IdentificadorArticulo, TipoArticulo } from "./identificador.ts";
 import type { FuenteFichas } from "./gsmarena.ts";
 import type { Respondedor } from "./preguntas.ts";
+import { ContadorDiario, SIN_CANDADO, claveCorrecta, type Seguridad } from "./seguridad.ts";
+
+export type { Seguridad };
 
 const RUTA = "/imei/consulta";
 const TAMANO_MAXIMO = 1_024;
@@ -31,8 +34,23 @@ export function crearServidor(
   proveedor: ProveedorImei,
   identificador: IdentificadorArticulo | null = null,
   preguntas: Preguntas = { fuente: null, respondedor: null },
+  seguridad: Seguridad = SIN_CANDADO,
 ): http.Server {
+  const contador = new ContadorDiario(seguridad.limiteDia);
   return http.createServer(async (req, res) => {
+    // Para que el hospedaje sepa que el servidor está vivo. No dice nada más.
+    if (req.method === "GET" && req.url === "/") {
+      return enviar(res, 200, { ok: true });
+    }
+    if (!claveCorrecta(seguridad.claveApp, req.headers["x-clave-app"])) {
+      req.resume();
+      return enviar(res, 401, { error: "Esta app no está autorizada en el servidor" });
+    }
+    const pagada = req.method === "POST" && (req.url === RUTA_PREGUNTA || req.url === RUTA_FOTO);
+    if (pagada && !contador.tomar()) {
+      req.resume();
+      return enviar(res, 429, { error: "Se alcanzó el límite de hoy en el servidor. Intenta mañana." });
+    }
     if (req.method === "POST" && req.url === RUTA_PREGUNTA) {
       return preguntarTelefono(req, res, preguntas);
     }

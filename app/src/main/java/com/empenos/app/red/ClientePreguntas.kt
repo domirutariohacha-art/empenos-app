@@ -23,6 +23,8 @@ fun interface PreguntasTelefono {
  */
 class ClientePreguntas(
     private val baseUrl: String,
+    /** Clave de la app para el servidor en internet; vacía cuando el servidor está en el computador. */
+    private val claveApp: String = "",
     private val tiempoLimiteMs: Int = 90_000,
 ) : PreguntasTelefono {
     override suspend fun preguntar(marca: String, modelo: String, pregunta: String): ResultadoPregunta =
@@ -35,6 +37,7 @@ class ClientePreguntas(
                     conexion.connectTimeout = 8_000
                     conexion.readTimeout = tiempoLimiteMs
                     conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    if (claveApp.isNotBlank()) conexion.setRequestProperty("X-Clave-App", claveApp)
                     val cuerpo = """{"marca":${textoJson(marca)},"modelo":${textoJson(modelo)},"pregunta":${textoJson(pregunta)}}"""
                     conexion.outputStream.use { it.write(cuerpo.toByteArray(Charsets.UTF_8)) }
 

@@ -1,0 +1,202 @@
+package com.empenos.app.ui.mas
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.empenos.app.R
+import com.empenos.app.domain.ModeloTac
+import com.empenos.app.red.EstadoImei
+import com.empenos.app.ui.FichaTecnicaPlegable
+import com.empenos.app.ui.HojaPreguntasTelefono
+import com.empenos.app.ui.registro.HojaImeiColombia
+import com.empenos.app.ui.registro.HojaImeiInfo
+import com.empenos.app.ui.registro.Herramienta
+import com.empenos.app.ui.registro.ListaHerramientas
+import com.empenos.app.ui.registro.PantallaEscaner
+import com.empenos.app.ui.tema.Campo
+import com.empenos.app.ui.tema.Iconos
+import com.empenos.app.ui.tema.Marca
+import com.empenos.app.ui.tema.Tarjeta
+import com.empenos.app.ui.tema.TituloSeccion
+
+/**
+ * Pestaña "Más": revisar un teléfono sin crear un empeño (alguien que solo viene a preguntar)
+ * y los ajustes que antes estaban en el menú de tres puntos.
+ */
+@Composable
+fun MasScreen(
+    buscarModelo: suspend (String) -> ModeloTac?,
+    resumenCobro: String,
+    correoGoogle: String?,
+    alAjustesCobro: () -> Unit,
+    alCuentaGoogle: () -> Unit,
+) {
+    val contexto = LocalContext.current
+    var imei by rememberSaveable { mutableStateOf("") }
+    var escaneando by remember { mutableStateOf(false) }
+    var herramienta by remember { mutableStateOf<Herramienta?>(null) }
+    // Lo que se averigua vale solo para el IMEI con el que se averiguó.
+    var porImei by remember { mutableStateOf<ModeloTac?>(null) }
+    var deImeiInfo by remember { mutableStateOf<Pair<String, ModeloTac>?>(null) }
+    var ficha by remember { mutableStateOf<Pair<String, List<Pair<String, String>>>?>(null) }
+    var colombia by remember { mutableStateOf<Pair<String, EstadoImei>?>(null) }
+
+    val tac = imei.take(8)
+    LaunchedEffect(tac) { porImei = if (tac.length == 8) buscarModelo(tac) else null }
+    val equipo = deImeiInfo?.takeIf { it.first == imei }?.second ?: porImei
+    val completo = imei.length == 15
+
+    val permisoCamara = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { escaneando = it }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Más", style = MaterialTheme.typography.headlineSmall, color = Marca.GrisOscuro)
+
+        Tarjeta {
+            TituloSeccion("Revisar un teléfono")
+            Text(
+                "Para cuando alguien solo viene a preguntar. No se crea ningún empeño.",
+                color = Marca.Suave,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            Campo(
+                valor = imei,
+                alCambiar = { imei = it.filter(Char::isDigit).take(15) },
+                etiqueta = "IMEI",
+                ayuda = equipo?.let { "Es un ${"${it.marca} ${it.modelo}".trim()}" }
+                    ?: "${imei.length} de 15 dígitos · marca *#06# en el celular",
+                teclado = KeyboardOptions(keyboardType = KeyboardType.Number),
+                iconoFinal = {
+                    IconButton(onClick = {
+                        val tiene = ContextCompat.checkSelfPermission(contexto, Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (tiene) escaneando = true else permisoCamara.launch(Manifest.permission.CAMERA)
+                    }) { Icon(Iconos.Escanear, contentDescription = "Escanear IMEI con la cámara") }
+                },
+            )
+            colombia?.takeIf { it.first == imei }?.let { (_, estado) ->
+                val reportado = estado == EstadoImei.Robado
+                Text(
+                    if (reportado) "Reportado en IMEI Colombia. No recibas este teléfono." else "IMEI Colombia: no está reportado.",
+                    color = if (reportado) Marca.ErrorTexto else Marca.ExitoTexto,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            ficha?.takeIf { it.first == imei }?.let { (_, lista) ->
+                FichaTecnicaPlegable(lista, modifier = Modifier.padding(top = 8.dp), nota = "Según imei.info, para este modelo.")
+            }
+            Spacer(Modifier.size(4.dp))
+            ListaHerramientas(
+                imeiCompleto = completo,
+                marca = equipo?.marca.orEmpty(),
+                modelo = equipo?.modelo.orEmpty(),
+                alElegir = { herramienta = it },
+            )
+        }
+
+        Tarjeta {
+            TituloSeccion("Ajustes")
+            FilaAjuste(
+                titulo = "Ajustes de cobro",
+                detalle = resumenCobro,
+                alTocar = alAjustesCobro,
+            )
+            HorizontalDivider(color = Marca.Linea)
+            FilaAjuste(
+                titulo = if (correoGoogle == null) "Vincular cuenta de Google" else "Cambiar cuenta de Google",
+                detalle = correoGoogle?.let { "Recuperas la contraseña con $it" }
+                    ?: "Para recuperar la contraseña si la olvidas",
+                alTocar = alCuentaGoogle,
+                icono = { Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.size(20.dp)) },
+            )
+        }
+    }
+
+    when (herramienta) {
+        Herramienta.COLOMBIA -> HojaImeiColombia(
+            imei = imei,
+            alElegir = { estado -> colombia = imei to estado; herramienta = null },
+            alCerrar = { herramienta = null },
+        )
+        Herramienta.IMEI_INFO -> HojaImeiInfo(
+            imei = imei,
+            alUsar = { encontrado, caracteristicas, _ ->
+                deImeiInfo = imei to encontrado
+                if (caracteristicas.isNotEmpty()) ficha = imei to caracteristicas
+                herramienta = null
+            },
+            alCerrar = { herramienta = null },
+        )
+        Herramienta.PREGUNTAR -> equipo?.let {
+            HojaPreguntasTelefono(it.marca, it.modelo, alCerrar = { herramienta = null })
+        }
+        null -> Unit
+    }
+    if (escaneando) {
+        PantallaEscaner(alDetectar = { imei = it; escaneando = false }, alCerrar = { escaneando = false })
+    }
+}
+
+@Composable
+private fun FilaAjuste(titulo: String, detalle: String, alTocar: () -> Unit, icono: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = alTocar).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icono != null) {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icono() }
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(titulo, color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+            Text(detalle, color = Marca.Suave, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Iconos.Flecha, contentDescription = null, tint = Marca.Suave, modifier = Modifier.size(20.dp).rotate(-90f))
+    }
+}

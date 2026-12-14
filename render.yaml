@@ -1,0 +1,23 @@
+# Servidor de la app en Render (plan gratis). Las claves no van aquí: se ponen en el panel de Render.
+services:
+  - type: web
+    name: empenos-servidor
+    runtime: node
+    plan: free
+    rootDir: servidor
+    buildCommand: npm install
+    startCommand: node src/index.ts
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PROVEEDOR_MODO
+        value: memoria
+      - key: LIMITE_DIA
+        value: "60"
+      - key: APP_CLAVE
+        sync: false
+      - key: NVIDIA_CLAVE
+        sync: false
+      - key: TOLLBIT_CLAVE
+        sync: false

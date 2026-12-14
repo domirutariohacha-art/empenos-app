@@ -68,7 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.empenos.app.domain.ModeloTac
-import com.empenos.app.ui.BotonPreguntarTelefono
+import com.empenos.app.ui.HojaPreguntasTelefono
 import com.empenos.app.ui.FichaTecnicaPlegable
 import com.empenos.app.ui.fotos.imagenAJpeg
 import com.empenos.app.domain.ClaveGuardada
@@ -144,6 +144,8 @@ fun RegistroScreen(
     var consultaColombia by remember { mutableStateOf<Pair<String, EstadoImei>?>(null) }
     var verImeiColombia by remember { mutableStateOf(false) }
     var verImeiInfo by remember { mutableStateOf(false) }
+    var verRevisar by remember { mutableStateOf(false) }
+    var verPreguntas by remember { mutableStateOf(false) }
     // Ficha técnica traída de imei.info, con el IMEI del que salió: si el IMEI cambia, ya no vale.
     var fichaTecnica by remember { mutableStateOf<Pair<String, List<Pair<String, String>>>?>(null) }
     // Clave del teléfono. Con remember y no rememberSaveable: no se guarda fuera de la pantalla.
@@ -479,7 +481,7 @@ fun RegistroScreen(
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                BotonImeiColombia(activo = imei.length == 15) { verImeiColombia = true }
+                BotonRevisarTelefono(activo = imei.length == 15) { verRevisar = true }
                 consultaColombia?.takeIf { it.first == imei }?.let { (_, estado) ->
                     val reportado = estado == EstadoImei.Robado
                     Text(
@@ -490,8 +492,6 @@ fun RegistroScreen(
                         modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                BotonImeiInfo(activo = imei.length == 15) { verImeiInfo = true }
-                BotonPreguntarTelefono(marca, modelo)
                 val fichaVisible = fichaTecnica?.takeIf { it.first == imei }?.second ?: fichaGuardada
                 if (fichaVisible.isNotEmpty()) {
                     val imagenVisible = imagenModelo?.takeIf { it.first == imei }?.second ?: imagenGuardada
@@ -502,6 +502,23 @@ fun RegistroScreen(
                         nota = "Según imei.info, para este modelo. Se guarda con el empeño.",
                     )
                 }
+                if (verRevisar) {
+                    HojaRevisarTelefono(
+                        imei = imei,
+                        marca = marca,
+                        modelo = modelo,
+                        alElegir = { herramienta ->
+                            verRevisar = false
+                            when (herramienta) {
+                                Herramienta.COLOMBIA -> verImeiColombia = true
+                                Herramienta.IMEI_INFO -> verImeiInfo = true
+                                Herramienta.PREGUNTAR -> verPreguntas = true
+                            }
+                        },
+                        alCerrar = { verRevisar = false },
+                    )
+                }
+                if (verPreguntas) HojaPreguntasTelefono(marca, modelo, alCerrar = { verPreguntas = false })
                 if (verImeiInfo) {
                     HojaImeiInfo(
                         imei = imei,

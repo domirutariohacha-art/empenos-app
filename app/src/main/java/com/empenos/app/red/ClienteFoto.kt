@@ -27,6 +27,8 @@ fun interface LecturaFoto {
  */
 class ClienteFoto(
     private val baseUrl: String,
+    /** Clave de la app para el servidor en internet; vacía cuando el servidor está en el computador. */
+    private val claveApp: String = "",
     private val tiempoLimiteMs: Int = 40_000,
 ) : LecturaFoto {
     override suspend fun identificar(jpeg: ByteArray, tipo: String): ResultadoFoto = withContext(Dispatchers.IO) {
@@ -38,6 +40,7 @@ class ClienteFoto(
                 conexion.connectTimeout = 8_000
                 conexion.readTimeout = tiempoLimiteMs
                 conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                if (claveApp.isNotBlank()) conexion.setRequestProperty("X-Clave-App", claveApp)
                 val imagen = Base64.getEncoder().encodeToString(jpeg)
                 conexion.outputStream.use { it.write("""{"tipo":"$tipo","imagen":"$imagen"}""".toByteArray(Charsets.UTF_8)) }
 

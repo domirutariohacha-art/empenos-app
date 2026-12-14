@@ -26,6 +26,13 @@ data class FilaEmpeno(
 )
 
 /**
+ * Filtros de la lista: por tipo de artículo y por estado de vencimiento.
+ * Un filtro en null no filtra. Se conserva el orden (vencidos primero).
+ */
+fun filtrarEmpenos(filas: List<FilaEmpeno>, tipo: String?, alerta: Alerta?): List<FilaEmpeno> =
+    filas.filter { (tipo == null || it.tipo == tipo) && (alerta == null || it.alerta == alerta) }
+
+/**
  * Lista los empeños activos. Los vencidos van primero, luego los próximos a vencer.
  * La búsqueda acepta IMEI, cédula, nombre del cliente o número de tiquete.
  */

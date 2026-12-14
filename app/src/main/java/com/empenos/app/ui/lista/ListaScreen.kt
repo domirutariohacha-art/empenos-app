@@ -1,5 +1,7 @@
 package com.empenos.app.ui.lista
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +53,7 @@ import com.empenos.app.ui.nombreTipo
 import com.empenos.app.ui.tema.Campo
 import com.empenos.app.ui.tema.Iconos
 import com.empenos.app.ui.tema.Marca
+import com.empenos.app.ui.tema.SelectorOpciones
 import com.empenos.app.ui.tema.Tarjeta
 import com.empenos.app.ui.textoVencimiento
 import java.time.LocalDate
@@ -62,6 +69,11 @@ fun ListaScreen(
     val filas by viewModel.empenos.collectAsState()
     val foco = LocalFocusManager.current
     val hoy = LocalDate.now()
+    var filtroTipo by rememberSaveable { mutableStateOf<String?>(null) }
+    var filtroAlerta by rememberSaveable { mutableStateOf<Alerta?>(null) }
+    // Las cifras del resumen cuentan según el tipo elegido; la lista además aplica el estado.
+    val delTipo = filtrarEmpenos(filas, filtroTipo, alerta = null)
+    val visibles = filtrarEmpenos(filas, filtroTipo, filtroAlerta)
 
     LaunchedEffect(busqueda) {
         viewModel.cargar(busqueda)
@@ -101,8 +113,22 @@ fun ListaScreen(
             )
         }
 
-        if (busqueda.isBlank() && filas.isNotEmpty()) {
-            item { Resumen(filas.map { it.alerta }) }
+        if (filas.isNotEmpty()) {
+            item {
+                SelectorOpciones(
+                    opciones = listOf(TODOS, "CELULAR", "MOTO", "BICICLETA"),
+                    elegida = filtroTipo ?: TODOS,
+                    alElegir = { filtroTipo = it.takeIf { opcion -> opcion != TODOS } },
+                    texto = { if (it == TODOS) "Todos" else NOMBRE_CORTO.getValue(it) },
+                )
+            }
+            item {
+                Resumen(
+                    alertas = delTipo.map { it.alerta },
+                    elegida = filtroAlerta,
+                    alTocar = { alerta -> filtroAlerta = if (filtroAlerta == alerta) null else alerta },
+                )
+            }
         }
 
         when {
@@ -123,27 +149,64 @@ fun ListaScreen(
                     alAccion = { busqueda = "" },
                 )
             }
-            else -> items(filas, key = { it.id }) { fila -> TarjetaEmpeno(fila, hoy) }
+            visibles.isEmpty() -> item {
+                Vacio(
+                    titulo = "Nada con este filtro",
+                    detalle = "No hay empeños que cumplan lo que elegiste.",
+                    accion = "Ver todos",
+                    alAccion = { filtroTipo = null; filtroAlerta = null },
+                )
+            }
+            else -> items(visibles, key = { it.id }) { fila -> TarjetaEmpeno(fila, hoy) }
         }
     }
 }
 
-/** Tres cifras arriba de la lista: cuántos vencidos, por vencer y vigentes. */
+private const val TODOS = "TODOS"
+private val NOMBRE_CORTO = mapOf("CELULAR" to "Celular", "MOTO" to "Moto", "BICICLETA" to "Bici")
+
+/**
+ * Tres cifras arriba de la lista: vencidos, por vencer y vigentes.
+ * Tocar una muestra solo esos empeños; tocarla otra vez vuelve a mostrar todos.
+ */
 @Composable
-private fun Resumen(alertas: List<Alerta>) {
+private fun Resumen(alertas: List<Alerta>, elegida: Alerta?, alTocar: (Alerta) -> Unit) {
     val conteo = contarAlertas(alertas)
     Tarjeta {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Cifra("Vencidos", conteo.vencidos, Marca.ErrorTexto, Modifier.weight(1f))
-            Cifra("Por vencer", conteo.porVencer, Marca.AvisoTexto, Modifier.weight(1f))
-            Cifra("Vigentes", conteo.vigentes, Marca.ExitoTexto, Modifier.weight(1f))
+        Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+            Cifra("Vencidos", conteo.vencidos, Marca.ErrorTexto, elegida == Alerta.VENCIDO, Modifier.weight(1f)) {
+                alTocar(Alerta.VENCIDO)
+            }
+            Cifra("Por vencer", conteo.porVencer, Marca.AvisoTexto, elegida == Alerta.PROXIMO_VENCIMIENTO, Modifier.weight(1f)) {
+                alTocar(Alerta.PROXIMO_VENCIMIENTO)
+            }
+            Cifra("Vigentes", conteo.vigentes, Marca.ExitoTexto, elegida == Alerta.NINGUNA, Modifier.weight(1f)) {
+                alTocar(Alerta.NINGUNA)
+            }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (elegida == null) "Toca una cifra para ver solo esos." else "Toca la cifra otra vez para ver todos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Marca.Suave,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
 @Composable
-private fun Cifra(texto: String, valor: Int, color: Color, modifier: Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Cifra(texto: String, valor: Int, color: Color, elegida: Boolean, modifier: Modifier, alTocar: () -> Unit) {
+    val forma = RoundedCornerShape(5.dp)
+    Column(
+        modifier = modifier
+            .padding(horizontal = 4.dp)
+            .background(if (elegida) Marca.GrisClaro else Color.Transparent, forma)
+            .border(2.dp, if (elegida) Marca.Azul else Color.Transparent, forma)
+            .selectable(selected = elegida, role = Role.Tab, onClick = alTocar)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(valor.toString(), style = MaterialTheme.typography.titleLarge, color = if (valor == 0) Marca.Suave else color)
         Text(texto, style = MaterialTheme.typography.bodySmall, color = Marca.Suave)
     }

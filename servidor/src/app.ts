@@ -80,8 +80,9 @@ async function identificarArticulo(
   try {
     const articulo = await identificador.identificar(imagen, tipo as TipoArticulo);
     return enviar(res, 200, articulo);
-  } catch {
-    // Sin detalle: el error puede traer datos de NVIDIA o de la clave.
+  } catch (e) {
+    // A la app no le llega el detalle. En la consola solo el mensaje propio (código HTTP), nunca la clave.
+    console.error(`Lectura de foto falló: ${e instanceof Error ? e.message : "error desconocido"}`);
     return enviar(res, 502, { error: "No se pudo leer la foto" });
   }
 }

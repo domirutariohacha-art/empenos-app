@@ -44,7 +44,10 @@ export class IdentificadorNvidia implements IdentificadorArticulo {
   async identificar(imagenBase64: string, tipo: TipoArticulo): Promise<Articulo> {
     const pregunta =
       `La foto muestra una ${NOMBRE_TIPO[tipo]} que dejan en una casa de empeño. ` +
-      `Di la marca y el modelo que se ven. Responde solo con JSON así: {"marca": "...", "modelo": "..."}. ` +
+      `Di la marca y el modelo del artículo. La marca es el fabricante (por ejemplo Samsung, Tecno, Yamaha), ` +
+      `no la línea (Galaxy, Camon, FZ); la línea va en el modelo. ` +
+      `Ignora los textos que pone la cámara en una esquina de la foto (marca de agua con el teléfono que la tomó). ` +
+      `Responde solo con JSON así: {"marca": "...", "modelo": "..."}. ` +
       `Si no se puede saber alguno, déjalo vacío. No inventes.`;
 
     const respuesta = await fetch(this.url, {
@@ -56,8 +59,10 @@ export class IdentificadorNvidia implements IdentificadorArticulo {
       },
       body: JSON.stringify({
         model: this.modelo,
-        max_tokens: 120,
+        max_tokens: 300,
         temperature: 0.1,
+        // Los modelos Nemotron razonan por defecto; aquí solo queremos el JSON corto.
+        ...(this.modelo.includes("nemotron") ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         messages: [
           {
             role: "user",
@@ -82,6 +87,8 @@ const SIN_DATO = new Set(["", "desconocido", "desconocida", "no se sabe", "n/a",
 
 /** Saca {marca, modelo} del texto del modelo, aunque venga con explicación o entre ```. */
 export function leerRespuestaModelo(texto: string): Articulo {
+  // Si el modelo igual escribe su razonamiento entre <think>, se descarta.
+  texto = texto.replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
   const json = texto.match(/\{[\s\S]*?\}/)?.[0];
   if (!json) return { marca: "", modelo: "" };
   let datos: Record<string, unknown>;
@@ -106,5 +113,5 @@ function limpiar(valor: unknown, maximo: number): string {
 export function crearIdentificadorDesdeEntorno(entorno: Record<string, string | undefined>): IdentificadorArticulo | null {
   if (entorno.IA_MODO === "memoria") return new IdentificadorMemoria();
   if (!entorno.NVIDIA_CLAVE) return null;
-  return new IdentificadorNvidia(entorno.NVIDIA_CLAVE, entorno.NVIDIA_MODELO ?? "meta/llama-3.2-11b-vision-instruct");
+  return new IdentificadorNvidia(entorno.NVIDIA_CLAVE, entorno.NVIDIA_MODELO ?? "nvidia/nemotron-3.5-super-vl-120b-a12b");
 }

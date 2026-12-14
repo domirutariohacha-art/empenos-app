@@ -116,6 +116,37 @@ test("lee el JSON aunque el modelo lo envuelva en texto o en ```", () => {
   });
 });
 
+test("descarta el razonamiento entre <think> antes del JSON", () => {
+  assert.deepEqual(leerRespuestaModelo('<think>Veo un logo {raro}...</think>{"marca":"Honda","modelo":"CB 190"}'), {
+    marca: "Honda",
+    modelo: "CB 190",
+  });
+});
+
+test("con un modelo Nemotron apaga el razonamiento; con otros no manda ese dato", async () => {
+  const cuerpos: any[] = [];
+  const falso = http.createServer((req, res) => {
+    let datos = "";
+    req.on("data", (t) => (datos += t));
+    req.on("end", () => {
+      cuerpos.push(JSON.parse(datos));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ choices: [{ message: { content: '{"marca":"","modelo":""}' } }] }));
+    });
+  });
+  await new Promise<void>((resolver) => falso.listen(0, "127.0.0.1", () => resolver()));
+  const { port } = falso.address() as AddressInfo;
+  try {
+    const url = `http://127.0.0.1:${port}/v1/chat/completions`;
+    await new IdentificadorNvidia("k", "nvidia/nemotron-3.5-super-vl-120b-a12b", url).identificar(FOTO, "MOTO");
+    await new IdentificadorNvidia("k", "google/gemma-3-12b-it", url).identificar(FOTO, "MOTO");
+    assert.deepEqual(cuerpos[0].chat_template_kwargs, { enable_thinking: false });
+    assert.equal(cuerpos[1].chat_template_kwargs, undefined);
+  } finally {
+    await new Promise<void>((resolver) => falso.close(() => resolver()));
+  }
+});
+
 test("si el modelo no reconoce nada devuelve campos vacíos", () => {
   assert.deepEqual(leerRespuestaModelo('{"marca": null, "modelo": "desconocido"}'), { marca: "", modelo: "" });
   assert.deepEqual(leerRespuestaModelo("No puedo ver la imagen"), { marca: "", modelo: "" });

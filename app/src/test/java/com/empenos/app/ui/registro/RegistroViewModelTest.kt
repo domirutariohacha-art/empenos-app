@@ -10,6 +10,8 @@ import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
 import com.empenos.app.data.db.CobroDao
 import com.empenos.app.data.db.MovimientoEntidad
+import com.empenos.app.data.db.FotoDao
+import com.empenos.app.data.db.FotoEntidad
 import com.empenos.app.data.db.VistaClaveEntidad
 import com.empenos.app.domain.ClaveGuardada
 import com.empenos.app.domain.ClaveTelefono
@@ -38,6 +40,7 @@ class RegistroViewModelTest {
     private lateinit var vistas: MutableList<VistaClaveEntidad>
     private lateinit var movs: MutableList<MovimientoEntidad>
     private var tasa = 20
+    private var fotos = mutableListOf<FotoEntidad>()
     private val almacen = AlmacenPatron(KeyGenerator.getInstance("AES").apply { init(256) }.generateKey())
 
     private val inicio = LocalDate.of(2026, 12, 13)
@@ -53,6 +56,7 @@ class RegistroViewModelTest {
         consultas = mutableListOf()
         vistas = mutableListOf()
         movs = mutableListOf()
+        fotos = mutableListOf()
         tasa = 20
         remota = FakeConsulta(EstadoImei.Limpio)
     }
@@ -112,6 +116,15 @@ class RegistroViewModelTest {
             override fun movimientos(empenoId: Long): List<MovimientoEntidad> = movs.filter { it.empenoId == empenoId }
         },
         tasaActual = { tasa },
+        fotoDao = object : FotoDao {
+            override fun insertar(foto: FotoEntidad): Long { fotos += foto.copy(id = fotos.size + 1L); return fotos.size.toLong() }
+            override fun deArticulo(articuloId: Long) = fotos.filter { it.articuloId == articuloId }.sortedByDescending { it.portada }
+            override fun portadas() = fotos.filter { it.portada }
+            override fun archivos() = fotos.map { it.archivo }
+            override fun ponerPortada(articuloId: Long, fotoId: Long) {
+                fotos.replaceAll { if (it.articuloId == articuloId) it.copy(portada = it.id == fotoId) else it }
+            }
+        },
         buscarTac = { if (it.startsWith("86751306")) ModeloTac("XIAOMI", "Redmi 9A") else null },
     )
 
@@ -466,5 +479,30 @@ class RegistroViewModelTest {
             llamadas++
             return estado
         }
+    }
+
+    @Test
+    fun `guarda las fotos con el articulo y la primera es portada`() = runBlocking {
+        vm().guardar(datos().copy(fotosNuevas = listOf("a.jpg", "b.jpg")))
+        assertEquals(listOf("a.jpg", "b.jpg"), fotos.map { it.archivo })
+        assertEquals(listOf(true, false), fotos.map { it.portada })
+        assertEquals(setOf(articulos.single().id), fotos.map { it.articuloId }.toSet())
+    }
+
+    @Test
+    fun `al corregir agrega fotos sin quitar las que habia`() = runBlocking {
+        vm().guardar(datos().copy(fotosNuevas = listOf("a.jpg")))
+        vm().guardar(datos().copy(fotosNuevas = listOf("c.jpg")), editando = 1)
+        assertEquals(listOf("a.jpg", "c.jpg"), fotos.map { it.archivo })
+        assertEquals(1, fotos.count { it.portada })
+        assertEquals(listOf("a.jpg", "c.jpg"), vm().fotos(1).sortedBy { it.id }.map { it.archivo })
+    }
+
+    @Test
+    fun `no deja pasar de 8 fotos`() = runBlocking {
+        vm().guardar(datos().copy(fotosNuevas = (1..6).map { "$it.jpg" }))
+        val resultado = vm().guardar(datos().copy(fotosNuevas = listOf("x.jpg", "y.jpg", "z.jpg")), editando = 1)
+        assertEquals(ResultadoGuardado.Error("Máximo 8 fotos por artículo"), resultado)
+        assertEquals(6, fotos.size)
     }
 }

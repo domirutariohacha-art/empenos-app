@@ -57,6 +57,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.empenos.app.data.db.FotoEntidad
+import com.empenos.app.fotos.MAXIMO_FOTOS
+import com.empenos.app.ui.fotos.SeccionFotos
+import com.empenos.app.ui.fotos.VisorFotos
+import com.empenos.app.ui.fotos.almacenFotos
+import com.empenos.app.ui.fotos.reducirFoto
+import com.empenos.app.ui.fotos.rememberTomarFotos
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -181,6 +188,19 @@ fun RegistroScreen(
     }
     var eligiendoFecha by remember { mutableStateOf<String?>(null) } // "inicio" o "vence"
 
+    // Fotos del artículo: las guardadas (al corregir) ya no se quitan; las pendientes se guardan con el empeño.
+    val almacen = remember { almacenFotos(contexto) }
+    var fotosPendientes by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var fotosGuardadas by remember { mutableStateOf(listOf<FotoEntidad>()) }
+    var verFoto by remember { mutableStateOf<Int?>(null) }
+    var preguntarSinFotos by remember { mutableStateOf(false) }
+    LaunchedEffect(editando) { fotosGuardadas = editando?.let { viewModel.fotos(it) }.orEmpty() }
+    val tomarFotos = rememberTomarFotos(
+        faltan = MAXIMO_FOTOS - fotosGuardadas.size - fotosPendientes.size,
+        alAgregar = { fotosPendientes = fotosPendientes + it },
+        alError = { errorGeneral = it },
+    )
+
     // Al corregir un empeño, el formulario se llena una sola vez con lo guardado.
     var listo by rememberSaveable { mutableStateOf(editando == null) }
     var confirmarEliminar by remember { mutableStateOf(false) }
@@ -259,7 +279,13 @@ fun RegistroScreen(
         leyendoFoto = true
         avisoFoto = null
         alcance.launch {
-            val jpeg = withContext(Dispatchers.IO) { fotoReducida(contexto, uriFoto).also { archivoFoto.delete() } }
+            // La misma foto queda guardada como foto del artículo (si todavía cabe).
+            val cabe = fotosGuardadas.size + fotosPendientes.size < MAXIMO_FOTOS
+            val (guardada, jpeg) = withContext(Dispatchers.IO) {
+                val grande = if (cabe) reducirFoto(contexto, uriFoto)?.let(almacen::guardarJpeg) else null
+                grande to fotoReducida(contexto, uriFoto).also { archivoFoto.delete() }
+            }
+            guardada?.let { fotosPendientes = fotosPendientes + it }
             val resultado = if (jpeg == null) ResultadoFoto.NoLeido("No se pudo abrir la foto") else viewModel.leerFoto(jpeg, tipo)
             avisoFoto = when {
                 resultado is ResultadoFoto.NoLeido ->
@@ -283,6 +309,8 @@ fun RegistroScreen(
     }
 
     fun limpiar() {
+        fotosPendientes.forEach(almacen::borrar)
+        fotosPendientes = emptyList(); fotosGuardadas = emptyList()
         avisoFoto = null; llenadoPorImei = false
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
         consultaColombia = null
@@ -293,7 +321,7 @@ fun RegistroScreen(
         intentado = false; errorGeneral = null
     }
 
-    fun intentarGuardar(confirmado: Boolean) {
+    fun intentarGuardar(confirmado: Boolean, sinFotosAceptado: Boolean = false) {
         intentado = true
         errorGeneral = null
         // Se recalcula aquí porque "intentado" acaba de cambiar.
@@ -304,6 +332,10 @@ fun RegistroScreen(
         if (faltaAlgo) {
             // Sube al inicio para que se vea el primer campo marcado.
             alcance.launch { desplazamiento.animateScrollTo(0) }
+            return
+        }
+        if (fotosGuardadas.isEmpty() && fotosPendientes.isEmpty() && !sinFotosAceptado) {
+            preguntarSinFotos = true
             return
         }
         val datos = DatosRegistro(
@@ -324,15 +356,18 @@ fun RegistroScreen(
                 claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)
                     ?.let { ClaveNueva(ClaveGuardada(it, claveProbada)) }
                     ?: if (editando != null) ClaveNueva(null) else null,
+            fotosNuevas = fotosPendientes,
         )
         guardando = true
         alcance.launch {
             when (val resultado = viewModel.guardar(datos, confirmado, editando)) {
                 is ResultadoGuardado.Guardado -> if (editando != null) {
+                    fotosPendientes = emptyList()
                     foco.clearFocus()
                     alGuardar(resultado.empenoId)
                 } else {
                     foco.clearFocus()
+                    fotosPendientes = emptyList() // ya son del empeño: limpiar() no debe borrarlas
                     limpiar()
                     guardados++
                     desplazamiento.animateScrollTo(0)
@@ -480,6 +515,20 @@ fun RegistroScreen(
                 error = errorAvaluo, prefijo = "$", transformacion = MilesConPuntos,
                 ayuda = "Lo que vale el artículo hoy",
                 teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            )
+        }
+
+        Tarjeta {
+            SeccionFotos(
+                guardadas = fotosGuardadas.map { almacen.archivo(it.archivo) },
+                pendientes = fotosPendientes.map(almacen::archivo),
+                tipo = tipo,
+                tomarFotos = tomarFotos,
+                alQuitar = { i ->
+                    almacen.borrar(fotosPendientes[i])
+                    fotosPendientes = fotosPendientes.filterIndexed { j, _ -> j != i }
+                },
+                alVer = { verFoto = it },
             )
         }
 
@@ -632,6 +681,39 @@ fun RegistroScreen(
         )
     }
 
+    verFoto?.let { inicial ->
+        VisorFotos(
+            archivos = fotosGuardadas.map { almacen.archivo(it.archivo) } + fotosPendientes.map(almacen::archivo),
+            inicial = inicial,
+            fechas = fotosGuardadas.map { it.fecha },
+            alCerrar = { verFoto = null },
+        )
+    }
+
+    if (preguntarSinFotos) {
+        AlertDialog(
+            onDismissRequest = { preguntarSinFotos = false },
+            title = { Text("No tiene fotos") },
+            text = {
+                Text(
+                    "Las fotos sirven de prueba de cómo llegó el artículo. ¿Guardar el empeño sin fotos?",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    preguntarSinFotos = false
+                    intentarGuardar(confirmado = false, sinFotosAceptado = true)
+                }) { Text("Guardar sin fotos") }
+            },
+            dismissButton = {
+                TextButton(onClick = { preguntarSinFotos = false; tomarFotos.tomar() }) { Text("Tomar foto") }
+            },
+            shape = RoundedCornerShape(5.dp),
+            containerColor = Marca.Blanco,
+        )
+    }
+
     pedirConfirmacion?.let { estado ->
         AlertDialog(
             onDismissRequest = { pedirConfirmacion = null },
@@ -648,7 +730,7 @@ fun RegistroScreen(
             confirmButton = {
                 TextButton(onClick = {
                     pedirConfirmacion = null
-                    intentarGuardar(confirmado = true)
+                    intentarGuardar(confirmado = true, sinFotosAceptado = true)
                 }) { Text("Guardar de todos modos", color = Marca.ErrorTexto) }
             },
             dismissButton = {

@@ -132,4 +132,12 @@ class ListaViewModelTest {
         assertTrue(enLista.enVenta)
         assertEquals(Alerta.VENCIDO, enLista.alerta)
     }
+
+    @Test
+    fun `la fila trae el archivo de la portada`() = runBlocking {
+        val fila = FilaCruda(9, milis(hoy.plusDays(20)), 50_000, "CELULAR", "Xiaomi", "9A", null, "Eva", "3", portada = "p.jpg")
+        val vm = ListaViewModel(listaDao = object : ListaDao { override fun activos() = listOf(fila) }, hoy = { hoy })
+        vm.cargar()
+        assertEquals("p.jpg", vm.empenos.value.single().portada)
+    }
 }

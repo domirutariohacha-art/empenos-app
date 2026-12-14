@@ -22,6 +22,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.horizontalScroll
+import com.empenos.app.fotos.MAXIMO_FOTOS
+import com.empenos.app.ui.fotos.Miniatura
+import com.empenos.app.ui.fotos.SeccionFotos
+import com.empenos.app.ui.fotos.VisorFotos
+import com.empenos.app.ui.fotos.almacenFotos
+import com.empenos.app.ui.fotos.rememberTomarFotos
+import java.io.File
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,12 +93,16 @@ fun DetalleScreen(
     var recargar by remember { mutableIntStateOf(0) }
     var confirmando by remember { mutableStateOf<Confirmacion?>(null) }
     var trabajando by remember { mutableStateOf(false) }
+    var verFoto by remember { mutableStateOf<Int?>(null) }
+    val contexto = LocalContext.current
+    val almacen = remember { almacenFotos(contexto) }
 
     LaunchedEffect(empenoId, version, recargar) {
         val cargado = viewModel.cargar(empenoId)
         if (cargado == null) alVolver() else detalle = cargado
     }
     val d = detalle ?: return
+    val archivosFotos = d.fotos.map { almacen.archivo(it.archivo) }
 
     fun ejecutar(accion: suspend () -> ResultadoCobro, cierra: Boolean = false) {
         trabajando = true
@@ -112,6 +125,11 @@ fun DetalleScreen(
 
     val activo = d.empeno.estado == DetalleViewModel.ACTIVO
     val enVenta = d.empeno.estado == DetalleViewModel.EN_VENTA
+    val tomarFotos = rememberTomarFotos(
+        faltan = MAXIMO_FOTOS - d.fotos.size,
+        alAgregar = { nombres -> ejecutar({ viewModel.agregarFotos(d.empeno.id, nombres) }) },
+        alError = alAvisar,
+    )
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -191,6 +209,18 @@ fun DetalleScreen(
         }
 
         Tarjeta {
+            SeccionFotos(
+                guardadas = archivosFotos,
+                pendientes = emptyList(),
+                tipo = d.articulo.tipo,
+                tomarFotos = tomarFotos,
+                alQuitar = {},
+                alVer = { verFoto = it },
+                puedeAgregar = activo || enVenta,
+            )
+        }
+
+        Tarjeta {
             TituloSeccion("Cliente")
             Spacer(Modifier.height(8.dp))
             Text(d.cliente.nombre, style = MaterialTheme.typography.bodyLarge, color = Marca.GrisOscuro)
@@ -213,6 +243,24 @@ fun DetalleScreen(
         Spacer(Modifier.height(8.dp))
     }
 
+    verFoto?.let { inicial ->
+        VisorFotos(
+            archivos = archivosFotos,
+            inicial = inicial,
+            fechas = d.fotos.map { it.fecha },
+            alCerrar = { verFoto = null },
+            alPortada = { i ->
+                val foto = d.fotos[i]
+                verFoto = null
+                alcance.launch {
+                    viewModel.ponerPortada(d.empeno.id, foto.id)
+                    alAvisar("Esa foto es ahora la portada")
+                    recargar++
+                }
+            },
+        )
+    }
+
     when (confirmando) {
         Confirmacion.Entregar -> Confirmar(
             titulo = "Pagar y entregar",
@@ -223,6 +271,7 @@ fun DetalleScreen(
             trabajando = trabajando,
             alCancelar = { confirmando = null },
             alConfirmar = { ejecutar({ viewModel.pagarYEntregar(d.empeno.id, d.deuda.total) }, cierra = true) },
+            fotos = archivosFotos,
         )
         Confirmacion.Renovar -> Confirmar(
             titulo = "Renovar",
@@ -299,12 +348,26 @@ private fun Confirmar(
     trabajando: Boolean,
     alCancelar: () -> Unit,
     alConfirmar: () -> Unit,
+    fotos: List<File> = emptyList(),
 ) {
     AlertDialog(
         onDismissRequest = { if (!trabajando) alCancelar() },
         containerColor = Marca.Blanco,
         title = { Text(titulo, color = Marca.GrisOscuro) },
-        text = { Text(texto, color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge) },
+        text = {
+            Column {
+                Text(texto, color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge)
+                if (fotos.isNotEmpty()) {
+                    // Para comparar cómo llegó el artículo con cómo se entrega.
+                    Spacer(Modifier.height(12.dp))
+                    Text("Compáralo con las fotos de cuando llegó:", color = Marca.Suave, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        fotos.forEach { Miniatura(it, 64.dp) }
+                    }
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = alConfirmar, enabled = !trabajando) {
                 Text(if (trabajando) "Guardando…" else boton, color = Marca.Azul)

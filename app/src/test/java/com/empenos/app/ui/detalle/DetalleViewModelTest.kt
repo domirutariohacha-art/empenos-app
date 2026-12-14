@@ -37,6 +37,7 @@ class DetalleViewModelTest {
         articuloDao = db.articuloDao(),
         clienteDao = db.clienteDao(),
         cobroDao = db.cobroDao(),
+        fotoDao = db.fotoDao(),
         diasEspera = { diasEspera },
         ahora = { hoy.atTime(10, 30).atZone(zona).toInstant().toEpochMilli() },
     )
@@ -167,5 +168,33 @@ class DetalleViewModelTest {
         assertTrue(vm().renovar(empenoId, esperado = 20_000) is ResultadoCobro.Error)
         assertTrue(vm().pagarYEntregar(empenoId, esperado = 120_000) is ResultadoCobro.Error)
         assertEquals(3, movimientos().size)
+    }
+
+    @Test
+    fun `agregar fotos desde el detalle y el detalle las trae`() = runBlocking {
+        val articuloId = db.empenoDao().porId(empenoId)!!.articuloId
+        db.fotoDao().insertar(com.empenos.app.data.db.FotoEntidad(articuloId = articuloId, archivo = "a.jpg", fecha = 1, portada = true))
+
+        val resultado = vm().agregarFotos(empenoId, listOf("b.jpg"))
+
+        assertEquals(ResultadoCobro.Hecho("Foto agregada"), resultado)
+        assertEquals(listOf("a.jpg", "b.jpg"), vm().cargar(empenoId)!!.fotos.map { it.archivo })
+    }
+
+    @Test
+    fun `cambiar la portada desde el visor`() = runBlocking {
+        val articuloId = db.empenoDao().porId(empenoId)!!.articuloId
+        db.fotoDao().insertar(com.empenos.app.data.db.FotoEntidad(articuloId = articuloId, archivo = "a.jpg", fecha = 1, portada = true))
+        val segunda = db.fotoDao().insertar(com.empenos.app.data.db.FotoEntidad(articuloId = articuloId, archivo = "b.jpg", fecha = 2))
+
+        vm().ponerPortada(empenoId, segunda)
+
+        assertEquals("b.jpg", vm().cargar(empenoId)!!.fotos.first().archivo)
+    }
+
+    @Test
+    fun `no se pasa de 8 fotos desde el detalle`() = runBlocking {
+        val resultado = vm().agregarFotos(empenoId, (1..9).map { "$it.jpg" })
+        assertEquals(ResultadoCobro.Error("Máximo 8 fotos por artículo"), resultado)
     }
 }

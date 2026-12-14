@@ -29,6 +29,8 @@ data class FilaEmpeno(
     /** Capital + intereses a hoy; en venta, lo que se prestó. */
     val debeHoy: Long = monto,
     val enVenta: Boolean = false,
+    /** Archivo de la foto de portada; sin ella, la tarjeta muestra el logo de la marca. */
+    val portada: String? = null,
 )
 
 /**
@@ -76,6 +78,7 @@ class ListaViewModel(
             modelo = modelo,
             debeHoy = if (enVenta) capital else deuda(capital, tasa, inicio, fechaHoy).total,
             enVenta = enVenta,
+            portada = portada,
         )
     }
 

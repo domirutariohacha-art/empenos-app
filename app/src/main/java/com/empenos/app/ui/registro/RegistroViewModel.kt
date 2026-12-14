@@ -21,6 +21,9 @@ import com.empenos.app.red.EstadoImei
 import com.empenos.app.data.db.VistaClaveEntidad
 import com.empenos.app.data.db.CobroDao
 import com.empenos.app.data.db.MovimientoEntidad
+import com.empenos.app.data.db.FotoDao
+import com.empenos.app.data.db.FotoEntidad
+import com.empenos.app.fotos.MAXIMO_FOTOS
 import java.time.temporal.ChronoUnit
 import com.empenos.app.domain.ClaveGuardada
 import com.empenos.app.seguridad.AlmacenPatron
@@ -50,6 +53,8 @@ data class DatosRegistro(
     val consultaColombia: EstadoImei? = null,
     /** La clave del teléfono que se escribió ahora; null deja la que tenía (o ninguna si es nuevo). */
     val claveNueva: ClaveNueva? = null,
+    /** Nombres de las fotos tomadas ahora (ya en la carpeta de fotos), en el orden en que se tomaron. */
+    val fotosNuevas: List<String> = emptyList(),
 )
 
 /** Clave escrita en el formulario. Con [clave] null se quita la que tenía. */
@@ -98,6 +103,7 @@ class RegistroViewModel(
     private val cobroDao: CobroDao? = null,
     /** La tasa mensual que puso el dueño en Ajustes; cada empeño nuevo guarda la de ese día. */
     private val tasaActual: () -> Int = { 20 },
+    private val fotoDao: FotoDao? = null,
 ) {
 
     /**
@@ -131,6 +137,11 @@ class RegistroViewModel(
             ) {
                 return@withContext ResultadoGuardado.Error("Ya tiene pagos: el monto y las fechas no se pueden cambiar")
             }
+        }
+
+        val fotosPrevias = anterior?.let { fotoDao?.deArticulo(it.second.id) }.orEmpty()
+        if (fotosPrevias.size + datos.fotosNuevas.size > MAXIMO_FOTOS) {
+            return@withContext ResultadoGuardado.Error("Máximo $MAXIMO_FOTOS fotos por artículo")
         }
 
         val esCelular = datos.tipo == TIPO_CELULAR
@@ -189,6 +200,16 @@ class RegistroViewModel(
                 )
             )
             viejo.id
+        }
+        datos.fotosNuevas.forEachIndexed { i, archivo ->
+            fotoDao?.insertar(
+                FotoEntidad(
+                    articuloId = articuloId,
+                    archivo = archivo,
+                    fecha = momento + i,
+                    portada = i == 0 && fotosPrevias.none { it.portada },
+                )
+            )
         }
         if (imeiLimpio != null && estado != null) {
             val quienConfirma = if (datos.consultaColombia != null) CONSULTA_IMEI_COLOMBIA else if (confirmadoPorUsuario && estado is EstadoImei.Robado ||
@@ -262,6 +283,12 @@ class RegistroViewModel(
     fun tasa(): Int = tasaActual()
 
     /** Saca el empeño de la lista. No se borra: queda ANULADO para poder deshacer. */
+    /** Las fotos del artículo de un empeño, la portada primero. */
+    suspend fun fotos(empenoId: Long): List<FotoEntidad> = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(empenoId) ?: return@withContext emptyList()
+        fotoDao?.deArticulo(empeno.articuloId).orEmpty()
+    }
+
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ANULADO) }
 
     suspend fun deshacerEliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ACTIVO) }

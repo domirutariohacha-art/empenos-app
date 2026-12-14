@@ -1,5 +1,8 @@
 package com.empenos.app
 
+import com.empenos.app.ui.fotos.almacenFotos
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -134,6 +137,15 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fotos que quedaron de formularios sin guardar (de hace más de un día) se borran.
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                almacenFotos(applicationContext).limpiarHuerfanas(
+                    enUso = base.fotoDao().archivos().toSet(),
+                    antesDe = System.currentTimeMillis() - 24L * 60 * 60 * 1000,
+                )
+            }
+        }
         // Pantalla completa: la app pinta detrás de las barras del sistema y reserva sus márgenes.
         // Barra de estado azul profundo con íconos claros; barra de navegación clara con íconos oscuros.
         enableEdgeToEdge(
@@ -158,6 +170,7 @@ class MainActivity : FragmentActivity() {
                         almacenClave = runCatching { AlmacenPatron(ClaveKeystore.obtener()) }.getOrNull(),
                         cobroDao = base.cobroDao(),
                         tasaActual = { ajustes.tasa },
+                        fotoDao = base.fotoDao(),
                     )
                 }
                 val detalle = remember {
@@ -166,6 +179,7 @@ class MainActivity : FragmentActivity() {
                         articuloDao = base.articuloDao(),
                         clienteDao = base.clienteDao(),
                         cobroDao = base.cobroDao(),
+                        fotoDao = base.fotoDao(),
                         diasEspera = { ajustes.diasEspera },
                     )
                 }

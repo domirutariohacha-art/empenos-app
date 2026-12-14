@@ -87,4 +87,14 @@ class MigracionesTest {
         assertEquals(250000, entero("SELECT valor FROM movimientos WHERE empenoId = 1"))
         assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
     }
+
+    @Test
+    fun `la version 5 crea la tabla de fotos sin tocar los empenos`() {
+        MIGRACION_2_3_SQL.forEach(db::execSQL)
+        MIGRACION_3_4_SQL.forEach(db::execSQL)
+        MIGRACION_4_5_SQL.forEach(db::execSQL)
+        db.execSQL("INSERT INTO fotos (articuloId, archivo, fecha, portada) VALUES (1, 'a.jpg', 5, 1)")
+        assertEquals(1, entero("SELECT COUNT(*) FROM fotos WHERE portada = 1"))
+        assertEquals(4, entero("SELECT COUNT(*) FROM empenos"))
+    }
 }

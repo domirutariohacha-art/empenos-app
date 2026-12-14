@@ -31,6 +31,13 @@ object Iconos {
         "M7 8v8M10.5 8v8M14 8v8M17 8v8",
     )
 
+    val Imagen = linea(
+        "imagen",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z",
+        "M9 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z",
+        "m21 15-5-5L5 21",
+    )
+
     val Linterna = linea("linterna", "M13 2 4 14h7l-1 8 9-12h-7l1-8Z")
 
     val Camara = linea(

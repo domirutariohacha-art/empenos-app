@@ -69,3 +69,16 @@ val MIGRACION_3_4 = object : Migration(3, 4) {
         MIGRACION_3_4_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/** Versión 4 -> 5: fotos de los artículos (solo la referencia al archivo). */
+val MIGRACION_4_5_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `fotos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`articuloId` INTEGER NOT NULL, `archivo` TEXT NOT NULL, `fecha` INTEGER NOT NULL, `portada` INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_fotos_articuloId` ON `fotos` (`articuloId`)",
+)
+
+val MIGRACION_4_5 = object : Migration(4, 5) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_4_5_SQL.forEach { connection.execSQL(it) }
+    }
+}

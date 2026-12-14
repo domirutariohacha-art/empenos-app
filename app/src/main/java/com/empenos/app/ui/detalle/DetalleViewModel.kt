@@ -7,6 +7,9 @@ import com.empenos.app.data.db.ClienteEntidad
 import com.empenos.app.data.db.CobroDao
 import com.empenos.app.data.db.EmpenoDao
 import com.empenos.app.data.db.EmpenoEntidad
+import com.empenos.app.data.db.FotoDao
+import com.empenos.app.data.db.FotoEntidad
+import com.empenos.app.fotos.MAXIMO_FOTOS
 import com.empenos.app.data.db.MovimientoEntidad
 import com.empenos.app.domain.Alerta
 import com.empenos.app.domain.Deuda
@@ -33,6 +36,8 @@ data class DetalleEmpeno(
     val alerta: Alerta,
     val puedePasarAVenta: Boolean,
     val movimientos: List<MovimientoEntidad>,
+    /** Fotos del artículo, la portada primero. */
+    val fotos: List<FotoEntidad> = emptyList(),
 )
 
 sealed interface ResultadoCobro {
@@ -51,6 +56,7 @@ class DetalleViewModel(
     private val articuloDao: ArticuloDao,
     private val clienteDao: ClienteDao,
     private val cobroDao: CobroDao,
+    private val fotoDao: FotoDao? = null,
     private val diasEspera: () -> Int,
     private val ahora: () -> Long = System::currentTimeMillis,
     private val zona: ZoneId = ZoneId.systemDefault(),
@@ -72,7 +78,36 @@ class DetalleViewModel(
             alerta = estadoAlerta(vence, hoy),
             puedePasarAVenta = empeno.estado == ACTIVO && puedePasarAVenta(vence, hoy, diasEspera()),
             movimientos = cobroDao.movimientos(id),
+            fotos = fotoDao?.deArticulo(articulo.id).orEmpty(),
         )
+    }
+
+    /** Agrega fotos ya guardadas en la carpeta (por ejemplo, al entregar). Las de antes no se tocan. */
+    suspend fun agregarFotos(id: Long, archivos: List<String>): ResultadoCobro = withContext(Dispatchers.IO) {
+        val dao = fotoDao ?: return@withContext ResultadoCobro.Error("No se pudieron guardar las fotos")
+        val empeno = empenoDao.porId(id) ?: return@withContext ResultadoCobro.Error("Ese empeño ya no existe")
+        val previas = dao.deArticulo(empeno.articuloId)
+        if (previas.size + archivos.size > MAXIMO_FOTOS) {
+            return@withContext ResultadoCobro.Error("Máximo $MAXIMO_FOTOS fotos por artículo")
+        }
+        val momento = ahora()
+        archivos.forEachIndexed { i, archivo ->
+            dao.insertar(
+                FotoEntidad(
+                    articuloId = empeno.articuloId,
+                    archivo = archivo,
+                    fecha = momento + i,
+                    portada = i == 0 && previas.none { it.portada },
+                )
+            )
+        }
+        ResultadoCobro.Hecho(if (archivos.size == 1) "Foto agregada" else "${archivos.size} fotos agregadas")
+    }
+
+    /** La foto que sale en la lista para reconocer el artículo. */
+    suspend fun ponerPortada(id: Long, fotoId: Long) = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(id) ?: return@withContext
+        fotoDao?.ponerPortada(empeno.articuloId, fotoId)
     }
 
     /** Cobra intereses + capital, el empeño queda ENTREGADO y se borra la clave del teléfono. */

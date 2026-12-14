@@ -89,3 +89,16 @@ data class MovimientoEntidad(
     val fecha: Long,
     val nota: String? = null,
 )
+
+/**
+ * Foto de un artículo. El JPEG vive en filesDir/fotos con el nombre [archivo]; aquí solo va la referencia.
+ * Una vez guardada no se borra: es la prueba de cómo llegó el artículo. [portada] marca la que sale en la lista.
+ */
+@Entity(tableName = "fotos", indices = [Index(value = ["articuloId"])])
+data class FotoEntidad(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val articuloId: Long,
+    val archivo: String,
+    val fecha: Long,
+    val portada: Boolean = false,
+)

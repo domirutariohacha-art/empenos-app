@@ -89,6 +89,8 @@ data class FilaCruda(
     val capital: Long = monto,
     val tasa: Int = 20,
     val inicioPeriodo: Long = 0,
+    /** Archivo de la foto de portada, si tiene. */
+    val portada: String? = null,
 )
 
 @Dao
@@ -98,10 +100,12 @@ interface ListaDao {
         SELECT e.id AS id, e.fechaVencimiento AS vencimiento, e.monto AS monto,
                a.tipo AS tipo, a.marca AS marca, a.modelo AS modelo, a.imei AS imei,
                c.nombre AS nombreCliente, c.cedula AS cedula,
-               e.estado AS estado, e.capital AS capital, e.tasa AS tasa, e.inicioPeriodo AS inicioPeriodo
+               e.estado AS estado, e.capital AS capital, e.tasa AS tasa, e.inicioPeriodo AS inicioPeriodo,
+               f.archivo AS portada
         FROM empenos e
         JOIN articulos a ON a.id = e.articuloId
         JOIN clientes c ON c.id = e.clienteId
+        LEFT JOIN fotos f ON f.articuloId = a.id AND f.portada = 1
         WHERE e.estado IN ('ACTIVO', 'EN_VENTA')
         ORDER BY e.fechaVencimiento ASC
         """
@@ -135,4 +139,22 @@ interface CobroDao {
         actualizarEmpeno(empeno)
         if (articulo != null) actualizarArticulo(articulo)
     }
+}
+
+@Dao
+interface FotoDao {
+    @Insert
+    fun insertar(foto: FotoEntidad): Long
+
+    @Query("SELECT * FROM fotos WHERE articuloId = :articuloId ORDER BY portada DESC, fecha, id")
+    fun deArticulo(articuloId: Long): List<FotoEntidad>
+
+    @Query("SELECT * FROM fotos WHERE portada = 1")
+    fun portadas(): List<FotoEntidad>
+
+    @Query("SELECT archivo FROM fotos")
+    fun archivos(): List<String>
+
+    @Query("UPDATE fotos SET portada = (id = :fotoId) WHERE articuloId = :articuloId")
+    fun ponerPortada(articuloId: Long, fotoId: Long)
 }

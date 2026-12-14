@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.horizontalScroll
 import com.empenos.app.fotos.MAXIMO_FOTOS
 import com.empenos.app.domain.leerFichaTecnica
+import com.empenos.app.ui.FichaTecnicaPlegable
 import com.empenos.app.ui.fotos.Miniatura
 import com.empenos.app.ui.fotos.SeccionFotos
 import com.empenos.app.ui.fotos.VisorFotos
@@ -223,18 +224,7 @@ fun DetalleScreen(
 
         val ficha = leerFichaTecnica(d.articulo.fichaTecnica)
         if (ficha.isNotEmpty()) {
-            Tarjeta {
-                var verTodo by remember { mutableStateOf(false) }
-                TituloSeccion("Ficha técnica")
-                Spacer(Modifier.height(4.dp))
-                (if (verTodo) ficha else ficha.take(6)).forEach { (etiqueta, valor) -> FilaFicha(etiqueta, valor) }
-                if (ficha.size > 6) {
-                    TextButton(onClick = { verTodo = !verTodo }) {
-                        Text(if (verTodo) "Ver menos" else "Ver los ${ficha.size} datos", color = Marca.Azul)
-                    }
-                }
-                Text("Según imei.info, para este modelo.", style = MaterialTheme.typography.bodySmall, color = Marca.Suave)
-            }
+            Tarjeta { FichaTecnicaPlegable(ficha, nota = "Según imei.info, para este modelo.") }
         }
 
         Tarjeta {
@@ -338,14 +328,6 @@ private fun Dato(etiqueta: String, valor: String) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Text("$etiqueta: ", style = MaterialTheme.typography.bodyMedium, color = Marca.Suave)
         Text(valor, style = MaterialTheme.typography.bodyMedium, color = Marca.GrisOscuro)
-    }
-}
-
-@Composable
-private fun FilaFicha(etiqueta: String, valor: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(etiqueta, Modifier.weight(0.42f), style = MaterialTheme.typography.bodyMedium, color = Marca.Suave)
-        Text(valor, Modifier.weight(0.58f), style = MaterialTheme.typography.bodyMedium, color = Marca.GrisOscuro)
     }
 }
 

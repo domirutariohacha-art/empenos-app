@@ -521,4 +521,12 @@ class RegistroViewModelTest {
         vm().guardar(datos(), editando = 1)
         assertEquals(ficha, leerFichaTecnica(articulos.single().fichaTecnica))
     }
+
+    @Test
+    fun `al corregir se ve la ficha que se guardo`() = runBlocking {
+        val ficha = listOf("Chipset" to "Mediatek Dimensity 7300")
+        vm().guardar(datos().copy(fichaTecnica = ficha))
+        assertEquals(ficha, vm().fichaTecnica(1))
+        assertEquals(emptyList<Pair<String, String>>(), vm().fichaTecnica(99))
+    }
 }

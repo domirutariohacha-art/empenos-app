@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.empenos.app.domain.ModeloTac
+import com.empenos.app.ui.FichaTecnicaPlegable
 import com.empenos.app.domain.ClaveGuardada
 import com.empenos.app.seguridad.ResultadoEntrada
 import com.empenos.app.ui.acceso.ConfirmarClaveDialogo
@@ -198,6 +199,9 @@ fun RegistroScreen(
     var verFoto by remember { mutableStateOf<Int?>(null) }
     var preguntarSinFotos by remember { mutableStateOf(false) }
     LaunchedEffect(editando) { fotosGuardadas = editando?.let { viewModel.fotos(it) }.orEmpty() }
+    // Al corregir se ve la ficha que ya tenía; una nueva de imei.info la reemplaza.
+    var fichaGuardada by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(editando) { fichaGuardada = editando?.let { viewModel.fichaTecnica(it) }.orEmpty() }
     val tomarFotos = rememberTomarFotos(
         faltan = MAXIMO_FOTOS - fotosGuardadas.size - fotosPendientes.size,
         alAgregar = { fotosPendientes = fotosPendientes + it },
@@ -482,12 +486,12 @@ fun RegistroScreen(
                     )
                 }
                 BotonImeiInfo(activo = imei.length == 15) { verImeiInfo = true }
-                fichaTecnica?.takeIf { it.first == imei }?.let { (_, lista) ->
-                    Text(
-                        "Ficha técnica lista: ${lista.size} datos del teléfono se guardan con el empeño.",
-                        color = Marca.ExitoTexto,
-                        style = MaterialTheme.typography.bodyMedium,
+                val fichaVisible = fichaTecnica?.takeIf { it.first == imei }?.second ?: fichaGuardada
+                if (fichaVisible.isNotEmpty()) {
+                    FichaTecnicaPlegable(
+                        fichaVisible,
                         modifier = Modifier.padding(bottom = 8.dp),
+                        nota = "Según imei.info, para este modelo. Se guarda con el empeño.",
                     )
                 }
                 if (verImeiInfo) {

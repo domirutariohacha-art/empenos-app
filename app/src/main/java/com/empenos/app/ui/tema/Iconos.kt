@@ -18,6 +18,7 @@ object Iconos {
     val Buscar = linea("buscar", "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z", "m21 21-4.3-4.3")
     val Alerta = linea("alerta", "M12 8v5", "M12 17h.01", "M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z")
     val Check = linea("check", "m5 12 5 5 9-10")
+    val Flecha = linea("flecha", "m6 9 6 6 6-6")
     val Cerrar = linea("cerrar", "M5 5l14 14M19 5L5 19")
     val Reloj = linea("reloj", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", "M12 7v5l3 2")
     val Calendario = linea(

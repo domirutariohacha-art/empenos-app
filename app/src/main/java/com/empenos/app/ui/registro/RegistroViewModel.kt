@@ -12,6 +12,7 @@ import com.empenos.app.domain.Alerta
 import com.empenos.app.domain.Imei
 import com.empenos.app.domain.ModeloTac
 import com.empenos.app.domain.escribirFichaTecnica
+import com.empenos.app.domain.leerFichaTecnica
 import com.empenos.app.domain.estadoAlerta
 import com.empenos.app.domain.normalizarMarca
 import com.empenos.app.domain.Resultado
@@ -292,6 +293,12 @@ class RegistroViewModel(
     suspend fun fotos(empenoId: Long): List<FotoEntidad> = withContext(Dispatchers.IO) {
         val empeno = empenoDao.porId(empenoId) ?: return@withContext emptyList()
         fotoDao?.deArticulo(empeno.articuloId).orEmpty()
+    }
+
+    /** La ficha técnica guardada del artículo de ese empeño, para verla al corregir. */
+    suspend fun fichaTecnica(empenoId: Long): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(empenoId) ?: return@withContext emptyList()
+        leerFichaTecnica(articuloDao.porId(empeno.articuloId)?.fichaTecnica)
     }
 
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ANULADO) }

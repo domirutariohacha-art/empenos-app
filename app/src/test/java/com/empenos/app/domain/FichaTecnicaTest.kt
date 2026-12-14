@@ -24,4 +24,22 @@ class FichaTecnicaTest {
         val ficha = listOf("Pan\ttalla" to "AMOLED\n6.78")
         assertEquals(listOf("Pan talla" to "AMOLED 6.78"), leerFichaTecnica(escribirFichaTecnica(ficha)))
     }
+
+    @Test
+    fun `el resumen dice procesador, pantalla, bateria y ano`() {
+        val ficha = listOf(
+            "Tipo de dispositivo" to "Smartphone",
+            "Lanzado" to "03 2025",
+            "Chipset" to "Mediatek Dimensity 7300",
+            "Batería" to "Li-Po, 5200 mah",
+            "Pantalla" to "AMOLED 74.6 x 164.4px (6.78)",
+        )
+        assertEquals("Mediatek Dimensity 7300 · AMOLED 6.78\" · 5200 mAh · 2025", resumenFichaTecnica(ficha))
+    }
+
+    @Test
+    fun `el resumen usa lo que haya, tal como viene si no lo entiende`() {
+        assertEquals("Snapdragon 680 · LCD grande", resumenFichaTecnica(listOf("Chipset" to "Snapdragon 680", "Pantalla" to "LCD grande")))
+        assertEquals("", resumenFichaTecnica(emptyList()))
+    }
 }

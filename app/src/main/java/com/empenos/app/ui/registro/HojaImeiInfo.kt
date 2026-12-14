@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.empenos.app.domain.ModeloTac
+import com.empenos.app.domain.resumenFichaTecnica
 import com.empenos.app.ui.tema.Iconos
 import com.empenos.app.ui.tema.Marca
 
@@ -114,9 +115,7 @@ fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>) -
                         style = MaterialTheme.typography.titleMedium,
                     )
                     // Un resumen de lo que se va a guardar; la ficha completa queda en el detalle del empeño.
-                    val resumen = caracteristicas.filter { (e, _) ->
-                        listOf("chipset", "pantalla", "batería", "lanzado").any { e.lowercase().startsWith(it) }
-                    }.joinToString(" · ") { it.second }
+                    val resumen = resumenFichaTecnica(caracteristicas)
                     if (resumen.isNotBlank()) {
                         Text(resumen, color = Marca.Suave, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                     }

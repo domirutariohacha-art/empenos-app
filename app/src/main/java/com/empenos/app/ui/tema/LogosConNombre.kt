@@ -20,11 +20,11 @@ object LogosConNombre {
     )
 
     /** true si la marca tiene logo y ese logo ya dice el nombre. */
-    fun incluye(marca: String): Boolean {
-        val clave = clave(marca)
-        if (clave !in CLAVES) return false
-        return IconosMarca.de(marca) != null || LogosImagen.deMarca(marca) != null
-    }
+    fun incluye(marca: String): Boolean = clave(marca) in CLAVES && tieneLogo(marca)
+
+    /** true si la marca tiene logo, de trazo o de imagen. */
+    fun tieneLogo(marca: String): Boolean =
+        marca.isNotBlank() && (IconosMarca.de(marca) != null || LogosImagen.deMarca(marca) != null)
 
     private fun clave(texto: String): String =
         Normalizer.normalize(texto.trim().lowercase(), Normalizer.Form.NFD)

@@ -25,4 +25,12 @@ class LogosConNombreTest {
         assertFalse(LogosConNombre.incluye("Realme"))
         assertFalse(LogosConNombre.incluye(""))
     }
+
+    @Test
+    fun `sabe si una marca tiene logo, de trazo o de imagen`() {
+        assertTrue(LogosConNombre.tieneLogo("samsung"))
+        assertTrue(LogosConNombre.tieneLogo("Bera"))
+        assertFalse(LogosConNombre.tieneLogo("Realme"))
+        assertFalse(LogosConNombre.tieneLogo(""))
+    }
 }

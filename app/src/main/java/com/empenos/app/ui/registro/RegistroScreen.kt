@@ -1,5 +1,6 @@
 package com.empenos.app.ui.registro
 
+import androidx.compose.animation.Crossfade
 import com.empenos.app.ui.tema.LogoDeMarca
 import com.empenos.app.ui.tema.LogosConNombre
 import android.Manifest
@@ -333,6 +334,20 @@ fun RegistroScreen(
             Campo(
                 marca, { marca = it; llenadoPorImei = false }, "Marca", error = errorMarca,
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                // El logo de la marca elegida queda a la derecha del campo, si lo tenemos.
+                iconoFinal = if (LogosConNombre.tieneLogo(marca)) {
+                    {
+                        Crossfade(marca.trim(), label = "logo de la marca") { actual ->
+                            LogoDeMarca(
+                                actual,
+                                modifier = Modifier.padding(end = 14.dp),
+                                tamano = 22.dp,
+                                maxProporcion = 4f,
+                                descripcion = "Logo de $actual",
+                            )
+                        }
+                    }
+                } else null,
             )
             // Se puede escribir cualquier marca; estas son atajos para tocar.
             val sugerencias = sugerirMarcas(tipo, marca, usadas)

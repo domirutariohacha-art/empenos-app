@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  imeicolombia.com.co manda su certificado sin el intermedio de GoDaddy (G2), y Android no lo
+  busca solo. Para ese dominio, y solo para ese, se agrega el intermedio oficial de GoDaddy
+  (certificates.godaddy.com/repository/gdig2.crt), que a su vez está firmado por la raíz de GoDaddy.
+  Todo lo demás se verifica normal con los certificados del sistema.
+-->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="true">imeicolombia.com.co</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/godaddy_g2" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

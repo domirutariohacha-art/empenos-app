@@ -125,6 +125,9 @@ fun RegistroScreen(
 
     // Modelo reconocido por el IMEI (base TAC de Osmocom) y si la marca y el modelo los puso eso.
     var porImei by remember { mutableStateOf<ModeloTac?>(null) }
+    // Lo que se vio en IMEI Colombia, junto con el IMEI consultado: si el IMEI cambia, ya no vale.
+    var consultaColombia by remember { mutableStateOf<Pair<String, EstadoImei>?>(null) }
+    var verImeiColombia by remember { mutableStateOf(false) }
     var llenadoPorImei by rememberSaveable { mutableStateOf(false) }
 
     // Marcas ya registradas de este tipo; se recargan al cambiar de tipo o después de guardar.
@@ -256,6 +259,7 @@ fun RegistroScreen(
     fun limpiar() {
         avisoFoto = null; llenadoPorImei = false
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
+        consultaColombia = null
         nombre = ""; cedula = ""; telefono = ""; monto = ""
         inicio = LocalDate.now(); vencimiento = LocalDate.now().plusDays(30)
         intentado = false; errorGeneral = null
@@ -286,6 +290,7 @@ fun RegistroScreen(
             monto = monto.toLongOrNull() ?: 0,
             fechaInicio = inicio,
             fechaVencimiento = vencimiento,
+            consultaColombia = consultaColombia?.takeIf { it.first == imei }?.second,
         )
         guardando = true
         alcance.launch {
@@ -390,6 +395,24 @@ fun RegistroScreen(
                         color = Marca.AvisoTexto,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                BotonImeiColombia(activo = imei.length == 15) { verImeiColombia = true }
+                consultaColombia?.takeIf { it.first == imei }?.let { (_, estado) ->
+                    val reportado = estado == EstadoImei.Robado
+                    Text(
+                        if (reportado) "Reportado en IMEI Colombia. No recibas este teléfono."
+                        else "IMEI Colombia: no está reportado.",
+                        color = if (reportado) Marca.ErrorTexto else Marca.ExitoTexto,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (verImeiColombia) {
+                    HojaImeiColombia(
+                        imei = imei,
+                        alElegir = { estado -> consultaColombia = imei to estado; verImeiColombia = false },
+                        alCerrar = { verImeiColombia = false },
                     )
                 }
                 if (!escaneado) {

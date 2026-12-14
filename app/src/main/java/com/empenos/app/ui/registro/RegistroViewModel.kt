@@ -39,6 +39,8 @@ data class DatosRegistro(
     val monto: Long,
     val fechaInicio: LocalDate,
     val fechaVencimiento: LocalDate,
+    /** Lo que la persona vio al consultar el IMEI en imeicolombia.com.co; null si no consultó ahí. */
+    val consultaColombia: EstadoImei? = null,
 )
 
 sealed interface ResultadoGuardado {
@@ -104,7 +106,7 @@ class RegistroViewModel(
                 is ResultadoImei.Valido -> imeiLimpio = imei.imei
             }
             if (imeiLimpio != anterior?.second?.imei) {
-                val consulta = consultaRemota.consultar(imeiLimpio!!)
+                val consulta = datos.consultaColombia ?: consultaRemota.consultar(imeiLimpio!!)
                 val bloqueado = consulta is EstadoImei.Robado || consulta is EstadoImei.BloqueadoPorMora
                 if (bloqueado && !confirmadoPorUsuario) {
                     return@withContext ResultadoGuardado.RequiereConfirmacion(consulta)
@@ -144,7 +146,7 @@ class RegistroViewModel(
             viejo.id
         }
         if (imeiLimpio != null && estado != null) {
-            val quienConfirma = if (confirmadoPorUsuario && estado is EstadoImei.Robado ||
+            val quienConfirma = if (datos.consultaColombia != null) CONSULTA_IMEI_COLOMBIA else if (confirmadoPorUsuario && estado is EstadoImei.Robado ||
                 confirmadoPorUsuario && estado is EstadoImei.BloqueadoPorMora
             ) CONFIRMADO_POR_USUARIO else CONSULTA_AUTOMATICA
             consultaDao.insertar(
@@ -282,5 +284,6 @@ class RegistroViewModel(
         private const val ESTADO_ANULADO = "ANULADO"
         private const val CONSULTA_AUTOMATICA = "APP"
         private const val CONFIRMADO_POR_USUARIO = "CONFIRMADO_POR_USUARIO"
+        private const val CONSULTA_IMEI_COLOMBIA = "IMEI_COLOMBIA"
     }
 }

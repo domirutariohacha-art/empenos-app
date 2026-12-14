@@ -95,10 +95,12 @@ class RegistroViewModelTest {
         marca: String = "Samsung",
         cedula: String = "123",
         telefono: String = "300",
+        consultaColombia: EstadoImei? = null,
     ) = DatosRegistro(
         tipo = tipo, marca = marca, modelo = "A14", imei = imei, metodoImei = "ESCANEADO",
         valorAvaluo = 400_000, nombreCliente = "Ana", cedula = cedula, telefono = telefono,
         monto = 250_000, fechaInicio = inicio, fechaVencimiento = vencimiento,
+        consultaColombia = consultaColombia,
     )
 
     @Test
@@ -191,6 +193,31 @@ class RegistroViewModelTest {
         assertTrue(resultado is ResultadoGuardado.Guardado)
         assertEquals("ROBADO", consultas.last().estado)
         assertEquals("CONFIRMADO_POR_USUARIO", consultas.last().consultadoPor)
+    }
+
+    @Test
+    fun `lo que se vio en IMEI Colombia se guarda en vez de consultar al servidor`() = runBlocking {
+        remota.estado = EstadoImei.Pendiente("Sin conexión")
+        val resultado = vm().guardar(datos(consultaColombia = EstadoImei.Limpio))
+        assertTrue(resultado is ResultadoGuardado.Guardado)
+        assertEquals(0, remota.llamadas)
+        assertEquals("LIMPIO", consultas.last().estado)
+        assertEquals("IMEI_COLOMBIA", consultas.last().consultadoPor)
+    }
+
+    @Test
+    fun `reportado en IMEI Colombia pide confirmacion y no guarda nada`() = runBlocking {
+        val resultado = vm().guardar(datos(consultaColombia = EstadoImei.Robado))
+        assertEquals(ResultadoGuardado.RequiereConfirmacion(EstadoImei.Robado), resultado)
+        assertTrue(empenos.isEmpty())
+    }
+
+    @Test
+    fun `reportado en IMEI Colombia y confirmado queda como robado`() = runBlocking {
+        val resultado = vm().guardar(datos(consultaColombia = EstadoImei.Robado), confirmadoPorUsuario = true)
+        assertTrue(resultado is ResultadoGuardado.Guardado)
+        assertEquals("ROBADO", consultas.last().estado)
+        assertEquals("IMEI_COLOMBIA", consultas.last().consultadoPor)
     }
 
     @Test

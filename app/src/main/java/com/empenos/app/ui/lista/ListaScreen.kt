@@ -1,5 +1,6 @@
 package com.empenos.app.ui.lista
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,11 @@ fun ListaScreen(
     val hoy = LocalDate.now()
     var filtroTipo by rememberSaveable { mutableStateOf<String?>(null) }
     var filtroAlerta by rememberSaveable { mutableStateOf<Alerta?>(null) }
+    // Con búsqueda o filtros puestos, atrás primero los quita y muestra todo.
+    BackHandler(enabled = busqueda.isNotEmpty() || filtroTipo != null || filtroAlerta != null) {
+        busqueda = ""; filtroTipo = null; filtroAlerta = null
+        foco.clearFocus()
+    }
     // Las cifras del resumen cuentan según el tipo elegido; la lista además aplica el estado.
     val delTipo = filtrarEmpenos(filas, filtroTipo, alerta = null)
     val visibles = filtrarEmpenos(filas, filtroTipo, filtroAlerta)

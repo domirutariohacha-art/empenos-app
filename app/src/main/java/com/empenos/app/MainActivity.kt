@@ -1,5 +1,10 @@
 package com.empenos.app
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.empenos.app.ui.irA
+import com.empenos.app.ui.volver
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -91,12 +96,38 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
     val alcance = rememberCoroutineScope()
+    // Cada pestaña guarda lo que tenía (formulario a medias, búsqueda, filtros) al cambiar de una a otra.
+    val estados = rememberSaveableStateHolder()
+
+    // Pestañas visitadas, para que atrás vuelva a la anterior. Se guarda como texto para sobrevivir a giros.
+    var historialTexto by rememberSaveable { mutableStateOf("") }
+    val historial = historialTexto.split(",").filter { it.isNotEmpty() }.map { Pantalla.valueOf(it) }
+    fun cambiar(nueva: Pantalla) {
+        historialTexto = irA(historial, pantalla, nueva).joinToString(",") { it.name }
+        pantalla = nueva
+    }
+    BackHandler(enabled = historial.isNotEmpty()) {
+        volver(historial)?.let {
+            historialTexto = it.historial.joinToString(",") { p -> p.name }
+            pantalla = it.pantalla
+        }
+    }
+    // Sin pestaña a la cual volver, el primer atrás avisa y el segundo cierra: así no se pierde lo escrito por error.
+    var salirPendiente by remember { mutableStateOf(false) }
+    BackHandler(enabled = historial.isEmpty() && !salirPendiente) {
+        salirPendiente = true
+        alcance.launch {
+            avisos.currentSnackbarData?.dismiss()
+            avisos.showSnackbar("Toca atrás otra vez para salir", duration = SnackbarDuration.Short)
+            salirPendiente = false
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Marca.GrisClaro,
         topBar = { BarraSuperior() },
-        bottomBar = { MenuInferior(pantalla) { pantalla = it } },
+        bottomBar = { MenuInferior(pantalla) { cambiar(it) } },
         snackbarHost = {
             SnackbarHost(avisos) { datos ->
                 Snackbar(
@@ -118,6 +149,7 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel) {
                 .consumeWindowInsets(margenes)
                 .imePadding(),
         ) {
+            estados.SaveableStateProvider(pantalla.name) {
             when (pantalla) {
                 Pantalla.REGISTRO -> RegistroScreen(
                     viewModel = registro,
@@ -128,14 +160,15 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel) {
                                 actionLabel = "Ver lista",
                                 withDismissAction = false,
                             )
-                            if (respuesta == SnackbarResult.ActionPerformed) pantalla = Pantalla.LISTA
+                            if (respuesta == SnackbarResult.ActionPerformed) cambiar(Pantalla.LISTA)
                         }
                     },
                 )
                 Pantalla.LISTA -> ListaScreen(
                     viewModel = lista,
-                    alIrARegistro = { pantalla = Pantalla.REGISTRO },
+                    alIrARegistro = { cambiar(Pantalla.REGISTRO) },
                 )
+            }
             }
         }
     }

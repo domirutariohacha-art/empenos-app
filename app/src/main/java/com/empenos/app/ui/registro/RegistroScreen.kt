@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,21 +92,21 @@ fun RegistroScreen(
     val desplazamiento = rememberScrollState()
     val foco = LocalFocusManager.current
 
-    var tipo by remember { mutableStateOf(RegistroViewModel.TIPO_CELULAR) }
-    var marca by remember { mutableStateOf("") }
-    var modelo by remember { mutableStateOf("") }
-    var imei by remember { mutableStateOf("") }
-    var imeiRepetido by remember { mutableStateOf("") }
-    var metodoImei by remember { mutableStateOf("MANUAL") }
-    var avaluo by remember { mutableStateOf("") }
-    var nombre by remember { mutableStateOf("") }
-    var cedula by remember { mutableStateOf("") }
-    var telefono by remember { mutableStateOf("") }
-    var monto by remember { mutableStateOf("") }
-    var inicio by remember { mutableStateOf(LocalDate.now()) }
-    var vencimiento by remember { mutableStateOf(LocalDate.now().plusDays(30)) }
+    var tipo by rememberSaveable { mutableStateOf(RegistroViewModel.TIPO_CELULAR) }
+    var marca by rememberSaveable { mutableStateOf("") }
+    var modelo by rememberSaveable { mutableStateOf("") }
+    var imei by rememberSaveable { mutableStateOf("") }
+    var imeiRepetido by rememberSaveable { mutableStateOf("") }
+    var metodoImei by rememberSaveable { mutableStateOf("MANUAL") }
+    var avaluo by rememberSaveable { mutableStateOf("") }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var cedula by rememberSaveable { mutableStateOf("") }
+    var telefono by rememberSaveable { mutableStateOf("") }
+    var monto by rememberSaveable { mutableStateOf("") }
+    var inicio by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    var vencimiento by rememberSaveable { mutableStateOf(LocalDate.now().plusDays(30)) }
 
-    var intentado by remember { mutableStateOf(false) }
+    var intentado by rememberSaveable { mutableStateOf(false) }
     var guardando by remember { mutableStateOf(false) }
     var errorGeneral by remember { mutableStateOf<String?>(null) }
     var pedirConfirmacion by remember { mutableStateOf<EstadoImei?>(null) }
@@ -118,7 +119,7 @@ fun RegistroScreen(
 
     // Cliente que ya vino: se busca al escribir la cédula.
     var conocido by remember { mutableStateOf<ClienteConocido?>(null) }
-    var llenadoCon by remember { mutableStateOf<String?>(null) } // cédula con la que se llenaron los datos
+    var llenadoCon by rememberSaveable { mutableStateOf<String?>(null) } // cédula con la que se llenaron los datos
     LaunchedEffect(cedula) {
         if (llenadoCon != null && cedula != llenadoCon) {
             // Cambió la cédula: se quitan los datos que se habían llenado solos.

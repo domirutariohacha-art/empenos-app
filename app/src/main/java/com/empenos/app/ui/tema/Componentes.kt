@@ -300,7 +300,7 @@ fun LogoDeMarca(marca: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f,
-        ).addPath(pathData = addPathNodes(logo.trazo), fill = SolidColor(Color(logo.color))).build()
+        ).addPath(pathData = addPathNodes(logo.trazo), fill = SolidColor(Color(colorVisible(logo.color)))).build()
     }
     Image(vector, contentDescription = null, modifier = modifier.size(tamano))
 }

@@ -7,6 +7,8 @@ private val CATALOGO = mapOf(
     "CELULAR" to listOf(
         "Samsung", "Xiaomi", "Motorola", "Apple", "Huawei", "Oppo", "Tecno", "Infinix",
         "Realme", "Honor", "Vivo", "ZTE", "Nokia", "Alcatel", "Google", "OnePlus",
+        "Redmi", "Poco", "Itel", "Hyundai", "Lenovo", "Asus", "Sony", "LG", "TCL", "Nubia",
+        "Nothing", "Blackview", "Ulefone", "Doogee", "Oukitel", "Meizu", "HTC", "CAT",
     ),
     "MOTO" to listOf(
         "Yamaha", "AKT", "Bajaj", "Honda", "Suzuki", "TVS", "Hero", "Victory",

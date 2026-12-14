@@ -23,6 +23,13 @@ MARCAS = {
     "Samsung": "Samsung", "Xiaomi": "Xiaomi", "Motorola": "Motorola", "Apple": "Apple",
     "Huawei": "Huawei", "Oppo": "OPPO", "Honor": "Honor", "Vivo": "vivo", "Nokia": "Nokia",
     "Google": "Google", "OnePlus": "OnePlus",
+    # Redmi y Poco son marcas de Xiaomi: usan su logo.
+    "Redmi": "Xiaomi", "Poco": "Xiaomi",
+    "Hyundai": "Hyundai", "Lenovo": "Lenovo", "Asus": "ASUS", "ROG": "Republic of Gamers",
+    "Sony": "Sony", "LG": "LG", "Meizu": "Meizu", "Fairphone": "Fairphone", "HTC": "HTC",
+    "BlackBerry": "Blackberry", "Kyocera": "Kyocera", "Sharp": "sharp", "CAT": "Caterpillar",
+    "Caterpillar": "Caterpillar", "Panasonic": "Panasonic", "Razer": "Razer", "Siemens": "Siemens",
+    "Ericsson": "Ericsson",
     # Motos
     "Yamaha": "Yamaha Motor Corporation", "Honda": "Honda", "Suzuki": "Suzuki", "KTM": "KTM",
     # Medios de pago (para finanzas)

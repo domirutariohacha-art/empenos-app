@@ -166,6 +166,7 @@ fun RegistroScreen(
         }
     }
     var llenadoPorImei by rememberSaveable { mutableStateOf(false) }
+    var tacLlenado by rememberSaveable { mutableStateOf<String?>(null) } // IMEI (8 dígitos) del que salieron marca y modelo
 
     // Marcas ya registradas de este tipo; se recargan al cambiar de tipo o después de guardar.
     var guardados by remember { mutableIntStateOf(0) }
@@ -244,13 +245,8 @@ fun RegistroScreen(
     LaunchedEffect(tac, esCelular) {
         val encontrado = if (esCelular && tac.length == 8) viewModel.modeloPorImei(tac) else null
         porImei = encontrado
-        when {
-            encontrado != null && (llenadoPorImei || (marca.isBlank() && modelo.isBlank())) -> {
-                marca = encontrado.marca; modelo = encontrado.modelo; llenadoPorImei = true
-            }
-            encontrado == null && llenadoPorImei -> {
-                marca = ""; modelo = ""; llenadoPorImei = false
-            }
+        llenarPorTac(encontrado, marca, modelo, llenadoPorImei, tacLlenado, tac)?.let {
+            marca = it.marca; modelo = it.modelo; llenadoPorImei = it.porImei; tacLlenado = it.tac
         }
     }
     val escaneado = metodoImei == "ESCANEADO"
@@ -326,7 +322,7 @@ fun RegistroScreen(
         fichaTecnica = null; imagenModelo = null
         fotosPendientes.forEach(almacen::borrar)
         fotosPendientes = emptyList(); fotosGuardadas = emptyList()
-        avisoFoto = null; llenadoPorImei = false
+        avisoFoto = null; llenadoPorImei = false; tacLlenado = null
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
         consultaColombia = null
         tipoClave = SIN_CLAVE; puntosClave = emptyList(); pinClave = ""; textoClave = ""
@@ -510,7 +506,8 @@ fun RegistroScreen(
                         alUsar = { equipo, caracteristicas, imagenDatos ->
                             imagenDatos?.let(::imagenAJpeg)?.let { imagenModelo = imei to almacen.guardarJpeg(it) }
                             // Lo eligió la persona: ya no se borra si el IMEI cambia.
-                            marca = equipo.marca; modelo = equipo.modelo; llenadoPorImei = false
+                            // Vienen de este IMEI: si se pone el IMEI de otro teléfono, se cambian.
+                            marca = equipo.marca; modelo = equipo.modelo; llenadoPorImei = true; tacLlenado = imei.take(8)
                             if (caracteristicas.isNotEmpty()) fichaTecnica = imei to caracteristicas
                             verImeiInfo = false
                         },

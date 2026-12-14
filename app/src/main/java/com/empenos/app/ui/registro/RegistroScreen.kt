@@ -56,7 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import com.empenos.app.domain.ModeloTac
+import com.empenos.app.domain.avisoCambioImei
 import com.empenos.app.domain.sugerirMarcas
 import com.empenos.app.red.EstadoImei
 import com.empenos.app.red.ResultadoFoto
@@ -365,6 +369,14 @@ fun RegistroScreen(
                         }
                     },
                 )
+                avisoCambioImei(marca, porImei)?.let { aviso ->
+                    Text(
+                        aviso,
+                        color = Marca.AvisoTexto,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 if (!escaneado) {
                     Campo(
                         imeiRepetido, { imeiRepetido = it.filter(Char::isDigit).take(15) }, "Repetir IMEI",

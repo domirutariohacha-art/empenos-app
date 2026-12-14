@@ -23,7 +23,7 @@ export class IdentificadorMemoria implements IdentificadorArticulo {
   }
 }
 
-const NOMBRE_TIPO: Record<TipoArticulo, string> = { CELULAR: "celular", MOTO: "moto", BICICLETA: "bicicleta" };
+const ARTICULO_TIPO: Record<TipoArticulo, string> = { CELULAR: "un celular", MOTO: "una moto", BICICLETA: "una bicicleta" };
 
 /**
  * Usa un modelo de visión de NVIDIA Build (API compatible con OpenAI).
@@ -42,8 +42,14 @@ export class IdentificadorNvidia implements IdentificadorArticulo {
   }
 
   async identificar(imagenBase64: string, tipo: TipoArticulo): Promise<Articulo> {
+    const pantalla =
+      tipo === "CELULAR"
+        ? `También puede ser una foto de la pantalla de Ajustes, "Acerca del teléfono" o "Información del teléfono": ` +
+          `ahí lee el nombre del equipo o el modelo que aparece escrito (por ejemplo "TECNO CAMON 40 5G" da marca Tecno ` +
+          `y modelo Camon 40 5G). Si solo aparece un código de modelo (como CM8 o SM-A155M), ponlo en el modelo. `
+        : "";
     const pregunta =
-      `La foto muestra una ${NOMBRE_TIPO[tipo]} que dejan en una casa de empeño. ` +
+      `La foto muestra ${ARTICULO_TIPO[tipo]} que dejan en una casa de empeño. ` + pantalla +
       `Di la marca y el modelo del artículo. La marca es el fabricante (por ejemplo Samsung, Tecno, Yamaha), ` +
       `no la línea (Galaxy, Camon, FZ); la línea va en el modelo. ` +
       `Ignora los textos que pone la cámara en una esquina de la foto (marca de agua con el teléfono que la tomó). ` +

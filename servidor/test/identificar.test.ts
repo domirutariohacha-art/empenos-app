@@ -180,6 +180,9 @@ test("el identificador de NVIDIA envía la clave, el modelo y la foto, y lee la 
     const partes = recibido.cuerpo.messages[0].content;
     assert.ok(partes.some((p: any) => p.type === "image_url" && p.image_url.url === `data:image/jpeg;base64,${FOTO}`));
     assert.ok(partes.some((p: any) => p.type === "text" && p.text.includes("celular")));
+    // Para un celular también sirve la foto de Ajustes > Acerca del teléfono.
+    const pregunta = partes.find((p: any) => p.type === "text").text as string;
+    assert.match(pregunta, /Acerca del teléfono/);
   } finally {
     await new Promise<void>((resolver) => falso.close(() => resolver()));
   }

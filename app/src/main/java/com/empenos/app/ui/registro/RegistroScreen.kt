@@ -569,33 +569,15 @@ fun RegistroScreen(
     }
 
     if (escaneando) {
-        Dialog(onDismissRequest = { escaneando = false }) {
-            Surface(shape = RoundedCornerShape(5.dp), color = Marca.Blanco) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Escanear IMEI", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Apunta al código de barras de la caja o de la bandeja de la SIM.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Marca.Suave,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    EscanerImei(
-                        onImeiDetectado = { detectado ->
-                            imei = detectado
-                            imeiRepetido = detectado
-                            metodoImei = "ESCANEADO"
-                            escaneando = false
-                        },
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { escaneando = false }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Cancelar")
-                    }
-                }
-            }
-        }
+        PantallaEscaner(
+            alDetectar = { detectado ->
+                imei = detectado
+                imeiRepetido = detectado
+                metodoImei = "ESCANEADO"
+                escaneando = false
+            },
+            alCerrar = { escaneando = false },
+        )
     }
 
     eligiendoFecha?.let { cual ->

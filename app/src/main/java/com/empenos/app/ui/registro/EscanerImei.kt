@@ -1,6 +1,7 @@
 package com.empenos.app.ui.registro
 
 import android.util.Log
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -8,6 +9,10 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,12 +29,22 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Requiere que el permiso de cámara ya esté concedido.
  */
 @Composable
-fun EscanerImei(onImeiDetectado: (String) -> Unit, modifier: Modifier = Modifier) {
+fun EscanerImei(
+    onImeiDetectado: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    linterna: Boolean = false,
+    alSaberSiHayLinterna: (Boolean) -> Unit = {},
+) {
     val contexto = LocalContext.current
     val ciclo = LocalLifecycleOwner.current
     val analizador = remember { Executors.newSingleThreadExecutor() }
     val lector = remember { BarcodeScanning.getClient() }
     val yaDetectado = remember { AtomicBoolean(false) }
+    var camara by remember { mutableStateOf<Camera?>(null) }
+
+    LaunchedEffect(camara, linterna) {
+        camara?.takeIf { it.cameraInfo.hasFlashUnit() }?.cameraControl?.enableTorch(linterna)
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -41,7 +56,11 @@ fun EscanerImei(onImeiDetectado: (String) -> Unit, modifier: Modifier = Modifier
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            val vista = PreviewView(ctx)
+            // TextureView: se recorta dentro de su espacio y no se pinta encima de los textos.
+            val vista = PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+            }
             val futuro = ProcessCameraProvider.getInstance(ctx)
             futuro.addListener({
                 val proveedor = futuro.get()
@@ -70,7 +89,9 @@ fun EscanerImei(onImeiDetectado: (String) -> Unit, modifier: Modifier = Modifier
                         .addOnCompleteListener { imagen.close() }
                 }
                 proveedor.unbindAll()
-                proveedor.bindToLifecycle(ciclo, CameraSelector.DEFAULT_BACK_CAMERA, vistaPrevia, analisis)
+                val enlazada = proveedor.bindToLifecycle(ciclo, CameraSelector.DEFAULT_BACK_CAMERA, vistaPrevia, analisis)
+                camara = enlazada
+                alSaberSiHayLinterna(enlazada.cameraInfo.hasFlashUnit())
             }, ContextCompat.getMainExecutor(ctx))
             vista
         },

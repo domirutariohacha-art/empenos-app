@@ -2,6 +2,7 @@ package com.empenos.app.ui.registro
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -157,6 +158,9 @@ private fun PaginaImeiColombia(imei: String, modifier: Modifier) {
         modifier = modifier,
         factory = { contexto ->
             WebView(contexto).apply {
+                // Con alto "wrap_content" (lo que pone Compose por defecto) el WebView deja las
+                // unidades vh de la página en 0 y la ventana con el resultado sale de alto cero.
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 webViewClient = object : WebViewClient() {

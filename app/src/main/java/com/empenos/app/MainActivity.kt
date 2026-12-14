@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.empenos.app.data.db.EmpenosDatabase
 import com.empenos.app.domain.BaseTac
+import com.empenos.app.domain.BasesTac
 import com.empenos.app.red.ClienteFoto
 import com.empenos.app.red.ClienteImei
 import com.empenos.app.ui.lista.ListaScreen
@@ -62,7 +63,15 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val base: EmpenosDatabase by lazy { EmpenosDatabase.crear(applicationContext) }
-    private val baseTac: BaseTac by lazy { assets.open(BaseTac.ARCHIVO).reader().use { BaseTac.leer(it) } }
+    // Bases de TAC: primero la moderna; si no está, la de Osmocom (teléfonos viejos). Se leen la primera vez que se usan.
+    private val basesTac: BasesTac by lazy {
+        BasesTac(
+            listOf(
+                assets.open(BaseTac.ARCHIVO_MODERNA).reader().use { BaseTac.leer(it, BaseTac.FUENTE_MODERNA) },
+                assets.open(BaseTac.ARCHIVO_OSMOCOM).reader().use { BaseTac.leer(it, BaseTac.FUENTE_OSMOCOM) },
+            )
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Pantalla completa: la app pinta detrás de las barras del sistema y reserva sus márgenes.
@@ -82,7 +91,7 @@ class MainActivity : ComponentActivity() {
                         consultaDao = base.consultaDao(),
                         consultaRemota = ClienteImei(AppConfig.SERVER_BASE_URL),
                         lecturaFoto = ClienteFoto(AppConfig.SERVER_BASE_URL),
-                        buscarTac = { baseTac.buscar(it) },
+                        buscarTac = { basesTac.buscar(it) },
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }

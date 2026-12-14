@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.empenos.app.domain.BaseTac
 import com.empenos.app.domain.ModeloTac
 import com.empenos.app.domain.sugerirMarcas
 import com.empenos.app.red.EstadoImei
@@ -321,7 +320,7 @@ fun RegistroScreen(
                     },
                     etiqueta = "IMEI",
                     error = errorImei,
-                    ayuda = porImei?.let { "Es un ${"${it.marca} ${it.modelo}".trim()} · según la ${BaseTac.CREDITO}" }
+                    ayuda = porImei?.let { "Es un ${"${it.marca} ${it.modelo}".trim()} · según la ${it.fuente}" }
                         ?: if (escaneado) "Leído con la cámara" else "${imei.length} de 15 dígitos · marca *#06# en el celular",
                     teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     iconoFinal = {

@@ -59,6 +59,8 @@ data class DatosRegistro(
     val fotosNuevas: List<String> = emptyList(),
     /** Ficha técnica traída de imei.info ahora; null deja la que tenía. */
     val fichaTecnica: List<Pair<String, String>>? = null,
+    /** Imagen del modelo ya guardada en la carpeta de fotos; null deja la que tenía. */
+    val imagenReferencia: String? = null,
 )
 
 /** Clave escrita en el formulario. Con [clave] null se quita la que tenía. */
@@ -190,6 +192,7 @@ class RegistroViewModel(
             patronIv = cifrada?.iv,
             creadoEn = momento,
             fichaTecnica = datos.fichaTecnica?.let(::escribirFichaTecnica),
+            imagenReferencia = datos.imagenReferencia,
         )
         val articuloId = if (anterior == null) {
             articuloDao.insertar(articulo)
@@ -203,6 +206,7 @@ class RegistroViewModel(
                     patronIv = if (conservarClave) viejo.patronIv else articulo.patronIv,
                     creadoEn = viejo.creadoEn,
                     fichaTecnica = if (datos.fichaTecnica == null) viejo.fichaTecnica else articulo.fichaTecnica,
+                    imagenReferencia = datos.imagenReferencia ?: viejo.imagenReferencia,
                 )
             )
             viejo.id
@@ -299,6 +303,11 @@ class RegistroViewModel(
     suspend fun fichaTecnica(empenoId: Long): List<Pair<String, String>> = withContext(Dispatchers.IO) {
         val empeno = empenoDao.porId(empenoId) ?: return@withContext emptyList()
         leerFichaTecnica(articuloDao.porId(empeno.articuloId)?.fichaTecnica)
+    }
+
+    suspend fun imagenReferencia(empenoId: Long): String? = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(empenoId) ?: return@withContext null
+        articuloDao.porId(empeno.articuloId)?.imagenReferencia
     }
 
     suspend fun eliminar(id: Long) = withContext(Dispatchers.IO) { empenoDao.cambiarEstado(id, ESTADO_ANULADO) }

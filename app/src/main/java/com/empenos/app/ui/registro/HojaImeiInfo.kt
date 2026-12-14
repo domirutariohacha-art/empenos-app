@@ -6,7 +6,9 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +84,8 @@ fun BotonImeiInfo(activo: Boolean, alTocar: () -> Unit) {
 /** Hoja con la ficha de imei.info. Cuando la app reconoce la marca y el modelo, ofrece usarlos. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>) -> Unit, alCerrar: () -> Unit) {
+fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>, ByteArray?) -> Unit, alCerrar: () -> Unit) {
+    var imagenDatos by remember { mutableStateOf<ByteArray?>(null) }
     var encontrado by remember { mutableStateOf<ModeloTac?>(null) }
     var caracteristicas by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     ModalBottomSheet(
@@ -100,7 +103,7 @@ fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>) -
             Spacer(Modifier.height(8.dp))
             PaginaImeiInfo(
                 imei,
-                alLeer = { equipo, lista -> encontrado = equipo; caracteristicas = lista },
+                alLeer = { equipo, lista, datos -> encontrado = equipo; caracteristicas = lista; if (datos != null) imagenDatos = datos },
                 modifier = Modifier.weight(1f).fillMaxWidth().border(1.dp, Marca.Linea, Redondeo),
             )
             Spacer(Modifier.height(10.dp))
@@ -109,11 +112,20 @@ fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>) -
                 if (equipo == null) {
                     Text("Esperando la ficha del teléfono…", color = Marca.Suave, style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text(
-                        "${equipo.marca} ${equipo.modelo}",
-                        color = Marca.GrisOscuro,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val vista = remember(imagenDatos) {
+                            imagenDatos?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+                        }
+                        if (vista != null) {
+                            Image(vista, contentDescription = "Imagen del modelo", modifier = Modifier.size(width = 32.dp, height = 52.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(
+                            "${equipo.marca} ${equipo.modelo}",
+                            color = Marca.GrisOscuro,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                     // Un resumen de lo que se va a guardar; la ficha completa queda en el detalle del empeño.
                     val resumen = resumenFichaTecnica(caracteristicas)
                     if (resumen.isNotBlank()) {
@@ -121,7 +133,7 @@ fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>) -
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(
-                        onClick = { alUsar(equipo, caracteristicas) },
+                        onClick = { alUsar(equipo, caracteristicas, imagenDatos) },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = Redondeo,
                         colors = ButtonDefaults.buttonColors(containerColor = Marca.Azul, contentColor = Marca.Blanco),
@@ -134,7 +146,7 @@ fun HojaImeiInfo(imei: String, alUsar: (ModeloTac, List<Pair<String, String>>) -
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun PaginaImeiInfo(imei: String, alLeer: (ModeloTac, List<Pair<String, String>>) -> Unit, modifier: Modifier) {
+private fun PaginaImeiInfo(imei: String, alLeer: (ModeloTac, List<Pair<String, String>>, ByteArray?) -> Unit, modifier: Modifier) {
     var vista by remember { mutableStateOf<WebView?>(null) }
     // Cada segundo y medio se mira si ya está la ficha: la verificación recarga la página sola.
     DisposableEffect(vista) {
@@ -145,7 +157,7 @@ private fun PaginaImeiInfo(imei: String, alLeer: (ModeloTac, List<Pair<String, S
                 if (!activo) return
                 web.evaluateJavascript(ImeiInfo.GUION_LEER) { json ->
                     val ficha = ImeiInfo.datosDeJson(json ?: "")
-                    ImeiInfo.leerFicha(ficha)?.let { alLeer(it, ImeiInfo.leerEspecificaciones(ficha)) }
+                    ImeiInfo.leerFicha(ficha)?.let { alLeer(it, ImeiInfo.leerEspecificaciones(ficha), ficha.imagenDatos) }
                 }
                 web.postDelayed(this, 1500)
             }

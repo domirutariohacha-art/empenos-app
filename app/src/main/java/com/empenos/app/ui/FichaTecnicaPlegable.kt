@@ -26,6 +26,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.empenos.app.domain.resumenFichaTecnica
+import com.empenos.app.ui.fotos.imagenDeArchivo
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.ContentScale
+import java.io.File
 import com.empenos.app.ui.tema.Iconos
 import com.empenos.app.ui.tema.Marca
 
@@ -34,7 +40,13 @@ import com.empenos.app.ui.tema.Marca
  * abierta, todas las características. Se usa en el formulario y en el detalle del empeño.
  */
 @Composable
-fun FichaTecnicaPlegable(ficha: List<Pair<String, String>>, modifier: Modifier = Modifier, nota: String? = null) {
+fun FichaTecnicaPlegable(
+    ficha: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+    nota: String? = null,
+    /** Imagen de catálogo del modelo; no es foto de este teléfono. */
+    imagen: File? = null,
+) {
     var abierta by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -45,6 +57,10 @@ fun FichaTecnicaPlegable(ficha: List<Pair<String, String>>, modifier: Modifier =
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (imagen != null && !abierta) {
+                ImagenModelo(imagen, Modifier.size(width = 36.dp, height = 56.dp))
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     "Ficha técnica · ${ficha.size} datos",
@@ -65,6 +81,16 @@ fun FichaTecnicaPlegable(ficha: List<Pair<String, String>>, modifier: Modifier =
         }
         AnimatedVisibility(abierta) {
             Column {
+                if (imagen != null) {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ImagenModelo(imagen, Modifier.height(160.dp).width(90.dp))
+                        Text(
+                            "Imagen de referencia del modelo, no es foto de este teléfono.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Marca.Suave,
+                        )
+                    }
+                }
                 ficha.forEach { (etiqueta, valor) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Text(etiqueta, Modifier.weight(0.42f), style = MaterialTheme.typography.bodyMedium, color = Marca.Suave)
@@ -77,5 +103,13 @@ fun FichaTecnicaPlegable(ficha: List<Pair<String, String>>, modifier: Modifier =
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ImagenModelo(archivo: File, modifier: Modifier) {
+    val imagen by imagenDeArchivo(archivo, 400)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        imagen?.let { Image(it, contentDescription = "Imagen de referencia del modelo", contentScale = ContentScale.Fit) }
     }
 }

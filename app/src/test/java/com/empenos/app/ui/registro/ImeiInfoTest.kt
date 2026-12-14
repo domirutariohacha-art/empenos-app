@@ -135,4 +135,28 @@ class ImeiInfoTest {
             ImeiInfo.datosDeJson(json).especificaciones,
         )
     }
+
+    @Test
+    fun `saca la direccion original de la imagen del modelo`() {
+        val ficha = FichaCruda(imagen = "https://www.imei.info/_next/image/?url=https%3A%2F%2Fwww.imei.info%2Fmedia%2Ft%2Fgsm-cache%2FT%2Fk%2F7KnQJW-d.jpg&w=384&q=75")
+        assertEquals("https://www.imei.info/media/t/gsm-cache/T/k/7KnQJW-d.jpg", ImeiInfo.direccionImagen(ficha))
+        assertEquals(
+            "https://www.imei.info/media/t/gsm-cache/T/k/7KnQJW-d.jpg",
+            ImeiInfo.direccionImagen(FichaCruda(imagen = "https://www.imei.info/media/t/gsm-cache/T/k/7KnQJW-d.jpg")),
+        )
+    }
+
+    @Test
+    fun `solo acepta imagenes de imei info`() {
+        assertNull(ImeiInfo.direccionImagen(FichaCruda(imagen = "https://anuncios.com/x.jpg")))
+        assertNull(ImeiInfo.direccionImagen(FichaCruda(imagen = "http://www.imei.info/x.jpg")))
+        assertNull(ImeiInfo.direccionImagen(FichaCruda(imagen = "")))
+    }
+
+    @Test
+    fun `lee la imagen ya descargada que manda la pagina`() {
+        val json = """{"titulo":"x","imagenDatos":"data:image/jpeg;base64,/9j/AA=="}"""
+        assertEquals(listOf(0xFF, 0xD8, 0xFF, 0x00), ImeiInfo.datosDeJson(json).imagenDatos!!.map { it.toInt() and 0xFF })
+        assertNull(ImeiInfo.datosDeJson("""{"titulo":"x","imagenDatos":"basura"}""").imagenDatos)
+    }
 }

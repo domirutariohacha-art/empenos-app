@@ -224,7 +224,13 @@ fun DetalleScreen(
 
         val ficha = leerFichaTecnica(d.articulo.fichaTecnica)
         if (ficha.isNotEmpty()) {
-            Tarjeta { FichaTecnicaPlegable(ficha, nota = "Según imei.info, para este modelo.") }
+            Tarjeta {
+                FichaTecnicaPlegable(
+                    ficha,
+                    nota = "Según imei.info, para este modelo.",
+                    imagen = d.articulo.imagenReferencia?.let(almacen::archivo),
+                )
+            }
         }
 
         Tarjeta {

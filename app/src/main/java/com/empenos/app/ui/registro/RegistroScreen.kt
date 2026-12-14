@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import com.empenos.app.domain.ModeloTac
 import com.empenos.app.ui.FichaTecnicaPlegable
+import com.empenos.app.ui.fotos.imagenAJpeg
 import com.empenos.app.domain.ClaveGuardada
 import com.empenos.app.seguridad.ResultadoEntrada
 import com.empenos.app.ui.acceso.ConfirmarClaveDialogo
@@ -201,7 +202,13 @@ fun RegistroScreen(
     LaunchedEffect(editando) { fotosGuardadas = editando?.let { viewModel.fotos(it) }.orEmpty() }
     // Al corregir se ve la ficha que ya tenía; una nueva de imei.info la reemplaza.
     var fichaGuardada by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    LaunchedEffect(editando) { fichaGuardada = editando?.let { viewModel.fichaTecnica(it) }.orEmpty() }
+    var imagenGuardada by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(editando) {
+        fichaGuardada = editando?.let { viewModel.fichaTecnica(it) }.orEmpty()
+        imagenGuardada = editando?.let { viewModel.imagenReferencia(it) }
+    }
+    // Imagen del modelo traída de imei.info (ya en la carpeta de fotos), con el IMEI del que salió.
+    var imagenModelo by remember { mutableStateOf<Pair<String, String>?>(null) }
     val tomarFotos = rememberTomarFotos(
         faltan = MAXIMO_FOTOS - fotosGuardadas.size - fotosPendientes.size,
         alAgregar = { fotosPendientes = fotosPendientes + it },
@@ -316,7 +323,7 @@ fun RegistroScreen(
     }
 
     fun limpiar() {
-        fichaTecnica = null
+        fichaTecnica = null; imagenModelo = null
         fotosPendientes.forEach(almacen::borrar)
         fotosPendientes = emptyList(); fotosGuardadas = emptyList()
         avisoFoto = null; llenadoPorImei = false
@@ -366,6 +373,7 @@ fun RegistroScreen(
                     ?: if (editando != null) ClaveNueva(null) else null,
             fotosNuevas = fotosPendientes,
             fichaTecnica = fichaTecnica?.takeIf { it.first == imei }?.second,
+            imagenReferencia = imagenModelo?.takeIf { it.first == imei }?.second,
         )
         guardando = true
         alcance.launch {
@@ -488,8 +496,10 @@ fun RegistroScreen(
                 BotonImeiInfo(activo = imei.length == 15) { verImeiInfo = true }
                 val fichaVisible = fichaTecnica?.takeIf { it.first == imei }?.second ?: fichaGuardada
                 if (fichaVisible.isNotEmpty()) {
+                    val imagenVisible = imagenModelo?.takeIf { it.first == imei }?.second ?: imagenGuardada
                     FichaTecnicaPlegable(
                         fichaVisible,
+                        imagen = imagenVisible?.let(almacen::archivo),
                         modifier = Modifier.padding(bottom = 8.dp),
                         nota = "Según imei.info, para este modelo. Se guarda con el empeño.",
                     )
@@ -497,7 +507,8 @@ fun RegistroScreen(
                 if (verImeiInfo) {
                     HojaImeiInfo(
                         imei = imei,
-                        alUsar = { equipo, caracteristicas ->
+                        alUsar = { equipo, caracteristicas, imagenDatos ->
+                            imagenDatos?.let(::imagenAJpeg)?.let { imagenModelo = imei to almacen.guardarJpeg(it) }
                             // Lo eligió la persona: ya no se borra si el IMEI cambia.
                             marca = equipo.marca; modelo = equipo.modelo; llenadoPorImei = false
                             if (caracteristicas.isNotEmpty()) fichaTecnica = imei to caracteristicas

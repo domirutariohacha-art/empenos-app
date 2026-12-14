@@ -529,4 +529,15 @@ class RegistroViewModelTest {
         assertEquals(ficha, vm().fichaTecnica(1))
         assertEquals(emptyList<Pair<String, String>>(), vm().fichaTecnica(99))
     }
+
+    @Test
+    fun `guarda la imagen de referencia y al corregir sin otra la deja`() = runBlocking {
+        vm().guardar(datos().copy(imagenReferencia = "modelo.jpg"))
+        assertEquals("modelo.jpg", articulos.single().imagenReferencia)
+        vm().guardar(datos(), editando = 1)
+        assertEquals("modelo.jpg", articulos.single().imagenReferencia)
+        assertEquals("modelo.jpg", vm().imagenReferencia(1))
+        vm().guardar(datos().copy(imagenReferencia = "otra.jpg"), editando = 1)
+        assertEquals("otra.jpg", articulos.single().imagenReferencia)
+    }
 }

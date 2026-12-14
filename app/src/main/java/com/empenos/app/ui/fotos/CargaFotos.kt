@@ -60,3 +60,12 @@ fun imagenDeArchivo(archivo: File, lado: Int): State<ImageBitmap?> {
         }
     }
 }
+
+/** Pasa a JPEG una imagen descargada (JPEG, PNG o WebP); null si no es una imagen. */
+fun imagenAJpeg(datos: ByteArray): ByteArray? = runCatching {
+    val bitmap = android.graphics.BitmapFactory.decodeByteArray(datos, 0, datos.size) ?: return null
+    ByteArrayOutputStream().use { salida ->
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, salida)
+        salida.toByteArray()
+    }
+}.getOrNull()

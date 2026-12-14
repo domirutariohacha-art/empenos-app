@@ -29,6 +29,8 @@ data class ArticuloEntidad(
     val creadoEn: Long,
     /** Características del teléfono sacadas de imei.info (ver FichaTecnica.kt); null si no se consultó. */
     val fichaTecnica: String? = null,
+    /** Imagen de catálogo del modelo (de imei.info), en la carpeta de fotos. No es foto de este teléfono. */
+    val imagenReferencia: String? = null,
 )
 
 @Entity(tableName = "empenos")

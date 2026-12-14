@@ -93,3 +93,14 @@ val MIGRACION_5_6 = object : Migration(5, 6) {
         MIGRACION_5_6_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/** Versión 6 -> 7: imagen de referencia del modelo (de imei.info). */
+val MIGRACION_6_7_SQL = listOf(
+    "ALTER TABLE articulos ADD COLUMN imagenReferencia TEXT",
+)
+
+val MIGRACION_6_7 = object : Migration(6, 7) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_6_7_SQL.forEach { connection.execSQL(it) }
+    }
+}

@@ -12,6 +12,10 @@ data class FichaCruda(
     val pares: Map<String, String> = emptyMap(),
     /** Filas de "Información básica": etiqueta y valor tal como salen. */
     val especificaciones: List<Pair<String, String>> = emptyList(),
+    /** Dirección de la imagen del modelo en la página. */
+    val imagen: String = "",
+    /** La imagen ya descargada por la página (JPEG, PNG...), o null mientras no llega. */
+    val imagenDatos: ByteArray? = null,
 )
 
 /**
@@ -74,7 +78,24 @@ object ImeiInfo {
               especificaciones.push([nombre, texto]);
             });
           }
-          return { titulo: limpio(document.title), encabezados: encabezados, pares: pares, especificaciones: especificaciones };
+          // Imagen del modelo: se descarga desde la misma página (con sus cookies) y queda en window
+          // para la siguiente lectura. Solo imágenes pequeñas.
+          var foto = document.querySelector('img[alt="phone image"]') ||
+            Array.prototype.find.call(document.images, function(i) { return /gsm-cache/.test(i.currentSrc || i.src); });
+          var imagen = foto ? (foto.currentSrc || foto.src) : '';
+          if (imagen && !window.__empenosImagenPedida) {
+            window.__empenosImagenPedida = true;
+            var original = imagen;
+            try { var u = new URL(imagen); if (u.searchParams.get('url')) original = u.searchParams.get('url'); } catch (e) {}
+            fetch(original).then(function(r) { return r.blob(); }).then(function(b) {
+              if (b.size > 2000000 || !/^image\//.test(b.type)) return;
+              var lector = new FileReader();
+              lector.onload = function() { window.__empenosImagen = lector.result; };
+              lector.readAsDataURL(b);
+            }).catch(function() {});
+          }
+          return { titulo: limpio(document.title), encabezados: encabezados, pares: pares,
+                   especificaciones: especificaciones, imagen: imagen, imagenDatos: window.__empenosImagen || null };
         })();
     """.trimIndent()
 
@@ -91,7 +112,10 @@ object ImeiInfo {
                 a.optJSONArray(i)?.takeIf { it.length() == 2 }?.let { it.optString(0) to it.optString(1) }
             }
         }.orEmpty()
-        FichaCruda(o.optString("titulo"), encabezados, pares, especificaciones)
+        val imagenDatos = o.optString("imagenDatos").takeIf { it.startsWith("data:image/") }?.let { datos ->
+            runCatching { java.util.Base64.getDecoder().decode(datos.substringAfter("base64,")) }.getOrNull()
+        }
+        FichaCruda(o.optString("titulo"), encabezados, pares, especificaciones, o.optString("imagen"), imagenDatos)
     }.getOrDefault(FichaCruda())
 
     /** Marca y modelo de la ficha, o null si todavía no se ve (por ejemplo, durante la verificación). */
@@ -135,6 +159,15 @@ object ImeiInfo {
                 .trim()
             if (limpio.isEmpty() || limpio == "/") null else nombre to limpio
         }.distinctBy { it.first }
+
+    /** Dirección original de la imagen del modelo (sin el redimensionado de la página), solo si es de imei.info. */
+    fun direccionImagen(ficha: FichaCruda): String? {
+        val dada = ficha.imagen.trim().ifEmpty { return null }
+        val original = runCatching { Uri.parse(dada).getQueryParameter("url") }.getOrNull()?.takeIf { it.isNotBlank() } ?: dada
+        val uri = runCatching { Uri.parse(original) }.getOrNull() ?: return null
+        val host = uri.host ?: return null
+        return if (uri.scheme == "https" && (host == "imei.info" || host.endsWith(".imei.info"))) original else null
+    }
 
     private fun desdeTexto(texto: String): ModeloTac? {
         val limpio = texto

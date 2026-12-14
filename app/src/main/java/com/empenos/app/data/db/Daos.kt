@@ -152,7 +152,8 @@ interface FotoDao {
     @Query("SELECT * FROM fotos WHERE portada = 1")
     fun portadas(): List<FotoEntidad>
 
-    @Query("SELECT archivo FROM fotos")
+    /** Todos los archivos que se usan: fotos e imágenes de referencia de los modelos. */
+    @Query("SELECT archivo FROM fotos UNION SELECT imagenReferencia FROM articulos WHERE imagenReferencia IS NOT NULL")
     fun archivos(): List<String>
 
     @Query("UPDATE fotos SET portada = (id = :fotoId) WHERE articuloId = :articuloId")

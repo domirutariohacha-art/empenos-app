@@ -45,4 +45,17 @@ class FotoDaoTest {
         dao.insertar(FotoEntidad(articuloId = 1, archivo = "c.jpg", fecha = 3, portada = true))
         assertEquals(listOf("c.jpg", "a.jpg", "b.jpg"), dao.deArticulo(1).map { it.archivo })
     }
+
+    @Test
+    fun `la imagen de referencia del modelo cuenta como archivo en uso`() {
+        db.fotoDao().insertar(FotoEntidad(articuloId = 1, archivo = "a.jpg", fecha = 1))
+        db.articuloDao().insertar(
+            ArticuloEntidad(
+                tipo = "CELULAR", marca = "Tecno", modelo = "Camon 40 Pro", imei = "352629450101886",
+                metodoImei = "MANUAL", valorAvaluo = 1, tipoBloqueo = "NINGUNO", patronCifrado = null,
+                patronIv = null, creadoEn = 1, imagenReferencia = "modelo.jpg",
+            ),
+        )
+        assertEquals(setOf("a.jpg", "modelo.jpg"), db.fotoDao().archivos().toSet())
+    }
 }

@@ -121,4 +121,20 @@ class MigracionesTest {
         MIGRACION_6_7_SQL.forEach(db::execSQL)
         assertEquals(1, entero("SELECT COUNT(*) FROM articulos WHERE marca = 'Tecno' AND imagenReferencia IS NULL"))
     }
+
+    @Test
+    fun `la version 8 agrega placa, motor, chasis y la consulta del RUNT`() {
+        MIGRACION_2_3_SQL.forEach(db::execSQL)
+        MIGRACION_3_4_SQL.forEach(db::execSQL)
+        MIGRACION_4_5_SQL.forEach(db::execSQL)
+        db.execSQL("CREATE TABLE articulos (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, tipo TEXT NOT NULL, marca TEXT NOT NULL)")
+        db.execSQL("INSERT INTO articulos (tipo, marca) VALUES ('MOTO', 'Yamaha')")
+        MIGRACION_5_6_SQL.forEach(db::execSQL)
+        MIGRACION_6_7_SQL.forEach(db::execSQL)
+        MIGRACION_7_8_SQL.forEach(db::execSQL)
+        assertEquals(
+            1,
+            entero("SELECT COUNT(*) FROM articulos WHERE placa IS NULL AND numeroMotor IS NULL AND numeroChasis IS NULL AND consultaRunt IS NULL"),
+        )
+    }
 }

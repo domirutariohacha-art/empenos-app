@@ -104,3 +104,17 @@ val MIGRACION_6_7 = object : Migration(6, 7) {
         MIGRACION_6_7_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/** Versión 7 -> 8: placa, motor y chasis de las motos, y lo que salió en el RUNT. */
+val MIGRACION_7_8_SQL = listOf(
+    "ALTER TABLE articulos ADD COLUMN placa TEXT",
+    "ALTER TABLE articulos ADD COLUMN numeroMotor TEXT",
+    "ALTER TABLE articulos ADD COLUMN numeroChasis TEXT",
+    "ALTER TABLE articulos ADD COLUMN consultaRunt TEXT",
+)
+
+val MIGRACION_7_8 = object : Migration(7, 8) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_7_8_SQL.forEach { connection.execSQL(it) }
+    }
+}

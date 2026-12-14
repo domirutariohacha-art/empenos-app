@@ -1,5 +1,6 @@
 package com.empenos.app.ui.registro
 
+import com.empenos.app.domain.ConsultaRunt
 import com.empenos.app.data.db.ArticuloDao
 import com.empenos.app.domain.leerFichaTecnica
 import com.empenos.app.data.db.ArticuloEntidad
@@ -137,12 +138,14 @@ class RegistroViewModelTest {
         telefono: String = "300",
         consultaColombia: EstadoImei? = null,
         claveNueva: ClaveNueva? = null,
+        placa: String = if (tipo == "MOTO") "ABC12D" else "",
     ) = DatosRegistro(
         tipo = tipo, marca = marca, modelo = "A14", imei = imei, metodoImei = "ESCANEADO",
         valorAvaluo = 400_000, nombreCliente = "Ana", cedula = cedula, telefono = telefono,
         monto = 250_000, fechaInicio = inicio, fechaVencimiento = vencimiento,
         consultaColombia = consultaColombia,
         claveNueva = claveNueva,
+        placa = placa,
     )
 
     @Test
@@ -539,5 +542,50 @@ class RegistroViewModelTest {
         assertEquals("modelo.jpg", vm().imagenReferencia(1))
         vm().guardar(datos().copy(imagenReferencia = "otra.jpg"), editando = 1)
         assertEquals("otra.jpg", articulos.single().imagenReferencia)
+    }
+
+    @Test
+    fun `una moto sin placa o con placa mal escrita no se guarda`() = runBlocking {
+        assertEquals(ResultadoGuardado.Error("Falta la placa de la moto"), vm().guardar(datos(tipo = "MOTO", imei = "", placa = "")))
+        assertEquals(
+            ResultadoGuardado.Error("La placa de moto es como ABC12D"),
+            vm().guardar(datos(tipo = "MOTO", imei = "", placa = "AB12")),
+        )
+        assertEquals(0, articulos.size)
+    }
+
+    @Test
+    fun `guarda placa, motor, chasis y lo que salio en el RUNT de la moto`() = runBlocking {
+        vm().guardar(
+            datos(tipo = "MOTO", imei = "", placa = " abc-12d ").copy(
+                numeroMotor = " jc52e1234567 ",
+                numeroChasis = "9c2jc5210pr123456",
+                consultaRunt = ConsultaRunt.CON_ALERTAS,
+            )
+        )
+        val articulo = articulos.single()
+        assertEquals("ABC12D", articulo.placa)
+        assertEquals("JC52E1234567", articulo.numeroMotor)
+        assertEquals("9C2JC5210PR123456", articulo.numeroChasis)
+        assertEquals("CON_ALERTAS", articulo.consultaRunt)
+        assertEquals(DatosMoto("ABC12D", "JC52E1234567", "9C2JC5210PR123456", ConsultaRunt.CON_ALERTAS), vm().datosMoto(1))
+    }
+
+    @Test
+    fun `al corregir sin consultar otra vez el RUNT deja lo que habia`() = runBlocking {
+        vm().guardar(datos(tipo = "MOTO", imei = "").copy(consultaRunt = ConsultaRunt.SIN_PROBLEMAS))
+        vm().guardar(datos(tipo = "MOTO", imei = ""), editando = 1)
+        assertEquals("SIN_PROBLEMAS", articulos.single().consultaRunt)
+        vm().guardar(datos(tipo = "MOTO", imei = "", placa = "XYZ98A"), editando = 1)
+        assertEquals(null, articulos.single().consultaRunt)
+    }
+
+    @Test
+    fun `un celular no guarda datos de moto`() = runBlocking {
+        vm().guardar(datos(placa = "ABC12D").copy(numeroMotor = "123", consultaRunt = ConsultaRunt.SIN_PROBLEMAS))
+        val articulo = articulos.single()
+        assertEquals(null, articulo.placa)
+        assertEquals(null, articulo.numeroMotor)
+        assertEquals(null, articulo.consultaRunt)
     }
 }

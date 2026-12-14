@@ -114,7 +114,7 @@ fun ListaScreen(
             Campo(
                 valor = busqueda,
                 alCambiar = { busqueda = it },
-                etiqueta = "Nombre, cédula, IMEI o tiquete",
+                etiqueta = "Nombre, cédula, IMEI, placa o tiquete",
                 teclado = KeyboardOptions(imeAction = ImeAction.Search),
                 acciones = KeyboardActions(onSearch = { foco.clearFocus() }),
                 iconoInicio = { Icon(Iconos.Buscar, contentDescription = null) },
@@ -302,6 +302,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
                 buildString {
                     append("Tiquete ${fila.id}")
                     fila.imei?.takeLast(4)?.let { append(" · IMEI …$it") }
+                    fila.placa?.let { append(" · Placa $it") }
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Marca.Suave,

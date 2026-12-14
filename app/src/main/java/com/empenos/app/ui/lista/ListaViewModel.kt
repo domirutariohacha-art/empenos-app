@@ -1,5 +1,6 @@
 package com.empenos.app.ui.lista
 
+import com.empenos.app.domain.normalizarPlaca
 import com.empenos.app.data.db.FilaCruda
 import com.empenos.app.data.db.ListaDao
 import com.empenos.app.domain.Alerta
@@ -22,6 +23,7 @@ data class FilaEmpeno(
     val nombreCliente: String,
     val cedula: String,
     val imei: String?,
+    val placa: String? = null,
     val monto: Long = 0,
     val tipo: String = "",
     val marca: String = "",
@@ -42,7 +44,7 @@ fun filtrarEmpenos(filas: List<FilaEmpeno>, tipo: String?, alerta: Alerta?): Lis
 
 /**
  * Lista los empeños activos. Los vencidos van primero, luego los próximos a vencer.
- * La búsqueda acepta IMEI, cédula, nombre del cliente o número de tiquete.
+ * La búsqueda acepta IMEI, placa, cédula, nombre del cliente o número de tiquete.
  */
 class ListaViewModel(
     private val listaDao: ListaDao,
@@ -72,6 +74,7 @@ class ListaViewModel(
             nombreCliente = nombreCliente,
             cedula = cedula,
             imei = imei,
+            placa = placa,
             monto = monto,
             tipo = tipo,
             marca = marca,
@@ -84,6 +87,7 @@ class ListaViewModel(
 
     private fun coincide(fila: FilaEmpeno, texto: String): Boolean = texto.isEmpty() ||
         fila.imei?.contains(texto) == true ||
+        normalizarPlaca(texto).let { p -> p.isNotEmpty() && fila.placa?.contains(p) == true } ||
         fila.cedula.contains(texto) ||
         fila.nombreCliente.contains(texto, ignoreCase = true) ||
         fila.id.toString() == texto

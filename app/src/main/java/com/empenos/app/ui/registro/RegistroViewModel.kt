@@ -1,5 +1,9 @@
 package com.empenos.app.ui.registro
 
+import com.empenos.app.domain.ConsultaRunt
+import com.empenos.app.domain.normalizarPlaca
+import com.empenos.app.domain.normalizarSerie
+import com.empenos.app.domain.problemaPlacaMoto
 import com.empenos.app.data.db.ArticuloDao
 import com.empenos.app.data.db.ArticuloEntidad
 import com.empenos.app.data.db.ClienteDao
@@ -61,7 +65,16 @@ data class DatosRegistro(
     val fichaTecnica: List<Pair<String, String>>? = null,
     /** Imagen del modelo ya guardada en la carpeta de fotos; null deja la que tenía. */
     val imagenReferencia: String? = null,
+    /** Solo motos. */
+    val placa: String = "",
+    val numeroMotor: String = "",
+    val numeroChasis: String = "",
+    /** Lo que se vio en el RUNT ahora; null deja lo que tenía si la placa no cambió. */
+    val consultaRunt: ConsultaRunt? = null,
 )
+
+/** Datos de una moto guardada, para el detalle y para corregir. */
+data class DatosMoto(val placa: String, val numeroMotor: String?, val numeroChasis: String?, val consultaRunt: ConsultaRunt?)
 
 /** Clave escrita en el formulario. Con [clave] null se quita la que tenía. */
 data class ClaveNueva(val clave: ClaveGuardada?)
@@ -151,6 +164,8 @@ class RegistroViewModel(
         }
 
         val esCelular = datos.tipo == TIPO_CELULAR
+        val esMoto = datos.tipo == TIPO_MOTO
+        val placa = normalizarPlaca(datos.placa).takeIf { esMoto }
         val nuevaClave = datos.claveNueva?.clave?.takeIf { esCelular }
         nuevaClave?.clave?.problema()?.let { return@withContext ResultadoGuardado.Error(it) }
         if (nuevaClave != null && almacenClave == null) {
@@ -193,6 +208,10 @@ class RegistroViewModel(
             creadoEn = momento,
             fichaTecnica = datos.fichaTecnica?.let(::escribirFichaTecnica),
             imagenReferencia = datos.imagenReferencia,
+            placa = placa,
+            numeroMotor = normalizarSerie(datos.numeroMotor).takeIf { esMoto },
+            numeroChasis = normalizarSerie(datos.numeroChasis).takeIf { esMoto },
+            consultaRunt = datos.consultaRunt?.name?.takeIf { esMoto },
         )
         val articuloId = if (anterior == null) {
             articuloDao.insertar(articulo)
@@ -207,6 +226,9 @@ class RegistroViewModel(
                     creadoEn = viejo.creadoEn,
                     fichaTecnica = if (datos.fichaTecnica == null) viejo.fichaTecnica else articulo.fichaTecnica,
                     imagenReferencia = datos.imagenReferencia ?: viejo.imagenReferencia,
+                    // Sin consultar otra vez, vale lo de antes solo si es la misma placa.
+                    consultaRunt = articulo.consultaRunt
+                        ?: viejo.consultaRunt.takeIf { esMoto && viejo.placa == placa },
                 )
             )
             viejo.id
@@ -286,6 +308,9 @@ class RegistroViewModel(
             monto = empeno.monto,
             fechaInicio = empeno.fechaInicio.aFecha(),
             fechaVencimiento = empeno.fechaVencimiento.aFecha(),
+            placa = articulo.placa.orEmpty(),
+            numeroMotor = articulo.numeroMotor.orEmpty(),
+            numeroChasis = articulo.numeroChasis.orEmpty(),
         )
     }
 
@@ -303,6 +328,13 @@ class RegistroViewModel(
     suspend fun fichaTecnica(empenoId: Long): List<Pair<String, String>> = withContext(Dispatchers.IO) {
         val empeno = empenoDao.porId(empenoId) ?: return@withContext emptyList()
         leerFichaTecnica(articuloDao.porId(empeno.articuloId)?.fichaTecnica)
+    }
+
+    suspend fun datosMoto(empenoId: Long): DatosMoto? = withContext(Dispatchers.IO) {
+        val empeno = empenoDao.porId(empenoId) ?: return@withContext null
+        val a = articuloDao.porId(empeno.articuloId) ?: return@withContext null
+        val placa = a.placa ?: return@withContext null
+        DatosMoto(placa, a.numeroMotor, a.numeroChasis, a.consultaRunt?.let { runCatching { ConsultaRunt.valueOf(it) }.getOrNull() })
     }
 
     suspend fun imagenReferencia(empenoId: Long): String? = withContext(Dispatchers.IO) {
@@ -398,6 +430,7 @@ class RegistroViewModel(
         datos.cedula.isBlank() -> "Falta la cédula"
         datos.monto <= 0 -> "El monto debe ser mayor a cero"
         datos.valorAvaluo <= 0 -> "El avalúo debe ser mayor a cero"
+        datos.tipo == TIPO_MOTO -> problemaPlacaMoto(datos.placa)
         else -> null
     }
 
@@ -415,6 +448,7 @@ class RegistroViewModel(
 
     companion object {
         const val TIPO_CELULAR = "CELULAR"
+        const val TIPO_MOTO = "MOTO"
         private const val METODO_NINGUNO = "NINGUNO"
         private const val TIPO_BLOQUEO_NINGUNO = "NINGUNO"
         private const val MOV_PRESTAMO = "PRESTAMO"

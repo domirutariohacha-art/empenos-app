@@ -49,9 +49,19 @@ class GeneradorTiqueteTest {
     }
 
     @Test
-    fun `una moto sin IMEI dice que no aplica`() {
-        val moto = articulo.copy(tipo = "MOTO", imei = null)
-        assertTrue(generador.contenido(empeno, moto).contains("IMEI: No aplica"))
+    fun `una moto lleva placa, motor y chasis en vez de IMEI`() {
+        val moto = articulo.copy(tipo = "MOTO", imei = null, placa = "ABC12D", numeroMotor = "JC52E123", numeroChasis = null)
+        val lineas = generador.contenido(empeno, moto)
+        assertTrue(lineas.contains("Placa: ABC12D"))
+        assertTrue(lineas.contains("Motor: JC52E123"))
+        assertTrue(lineas.contains("Chasis: No registrado"))
+        assertTrue(lineas.none { it.startsWith("IMEI") })
+    }
+
+    @Test
+    fun `una bicicleta no lleva IMEI ni placa`() {
+        val bici = articulo.copy(tipo = "BICICLETA", imei = null)
+        assertTrue(generador.contenido(empeno, bici).none { it.startsWith("IMEI") || it.startsWith("Placa") })
     }
 
     @Test

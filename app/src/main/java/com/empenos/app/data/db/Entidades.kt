@@ -31,6 +31,13 @@ data class ArticuloEntidad(
     val fichaTecnica: String? = null,
     /** Imagen de catálogo del modelo (de imei.info), en la carpeta de fotos. No es foto de este teléfono. */
     val imagenReferencia: String? = null,
+    /** Solo motos: placa sin espacios ni guiones (ABC12D). */
+    val placa: String? = null,
+    /** Solo motos: números grabados, para comparar con la tarjeta de propiedad. */
+    val numeroMotor: String? = null,
+    val numeroChasis: String? = null,
+    /** Solo motos: SIN_PROBLEMAS o CON_ALERTAS según lo que se vio en el RUNT; null si no se consultó. */
+    val consultaRunt: String? = null,
 )
 
 @Entity(tableName = "empenos")

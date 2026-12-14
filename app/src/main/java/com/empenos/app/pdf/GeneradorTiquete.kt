@@ -24,7 +24,7 @@ class GeneradorTiquete {
         "Estado: ${empeno.estado}",
         "",
         "Artículo: ${articulo.tipo} ${articulo.marca} ${articulo.modelo}".trim(),
-        "IMEI: ${articulo.imei ?: "No aplica"}",
+    ) + identificacion(articulo) + listOf(
         "Avalúo: ${formatear(articulo.valorAvaluo)}",
         "",
         "Monto prestado: ${formatear(empeno.monto)}",
@@ -33,6 +33,17 @@ class GeneradorTiquete {
         "Si el equipo tiene patrón de desbloqueo, el cliente autoriza guardarlo cifrado",
         "para verificar el equipo al recibirlo. El patrón no se imprime ni se comparte.",
     )
+
+    /** Lo que identifica el artículo: IMEI del celular; placa, motor y chasis de la moto. */
+    private fun identificacion(articulo: ArticuloEntidad): List<String> = when {
+        articulo.imei != null -> listOf("IMEI: ${articulo.imei}")
+        articulo.tipo == "MOTO" -> listOf(
+            "Placa: ${articulo.placa ?: "No registrada"}",
+            "Motor: ${articulo.numeroMotor ?: "No registrado"}",
+            "Chasis: ${articulo.numeroChasis ?: "No registrado"}",
+        )
+        else -> emptyList()
+    }
 
     fun generar(empeno: EmpenoEntidad, articulo: ArticuloEntidad, salida: File): File {
         salida.writeBytes(pdf(contenido(empeno, articulo)))

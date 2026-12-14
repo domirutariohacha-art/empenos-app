@@ -91,6 +91,8 @@ data class FilaCruda(
     val inicioPeriodo: Long = 0,
     /** Archivo de la foto de portada, si tiene. */
     val portada: String? = null,
+    /** Solo motos. */
+    val placa: String? = null,
 )
 
 @Dao
@@ -101,7 +103,7 @@ interface ListaDao {
                a.tipo AS tipo, a.marca AS marca, a.modelo AS modelo, a.imei AS imei,
                c.nombre AS nombreCliente, c.cedula AS cedula,
                e.estado AS estado, e.capital AS capital, e.tasa AS tasa, e.inicioPeriodo AS inicioPeriodo,
-               f.archivo AS portada
+               f.archivo AS portada, a.placa AS placa
         FROM empenos e
         JOIN articulos a ON a.id = e.articuloId
         JOIN clientes c ON c.id = e.clienteId

@@ -20,7 +20,7 @@ class ListaViewModelTest {
         // Vigente (vence en 2027-03-01)
         FilaCruda(1, milis(LocalDate.of(2027, 3, 1)), 100_000, "CELULAR", "Motorola", "G20", "490154203237518", "Luis Pérez", "555"),
         // Vencido (venció el 2026-12-10)
-        FilaCruda(2, milis(LocalDate.of(2026, 12, 10)), 80_000, "MOTO", "Yamaha", "FZ", null, "María Gómez", "123"),
+        FilaCruda(2, milis(LocalDate.of(2026, 12, 10)), 80_000, "MOTO", "Yamaha", "FZ", null, "María Gómez", "123", placa = "XYZ45F"),
         // Próximo a vencer (vence el 2026-12-18)
         FilaCruda(3, milis(LocalDate.of(2026, 12, 18)), 50_000, "BICICLETA", "Ghost", "Tour", null, "Ana Ruiz", "999"),
     )
@@ -77,6 +77,14 @@ class ListaViewModelTest {
         val vm = vm()
         vm.cargar("123")
         assertEquals(listOf(2L), vm.empenos.value.map { it.id })
+    }
+
+    @Test
+    fun `busca por placa sin importar mayusculas ni guiones`() = runBlocking {
+        val vm = vm()
+        vm.cargar("xyz-45f")
+        assertEquals(listOf(2L), vm.empenos.value.map { it.id })
+        assertEquals("XYZ45F", vm.empenos.value.single().placa)
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.empenos.app.ui.detalle
 
+import com.empenos.app.domain.ConsultaRunt
+import com.empenos.app.ui.registro.ResultadoRunt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -207,6 +209,12 @@ fun DetalleScreen(
                 )
             }
             d.articulo.imei?.let { Dato("IMEI", it) }
+            d.articulo.placa?.let { Dato("Placa", it) }
+            d.articulo.numeroMotor?.let { Dato("Motor", it) }
+            d.articulo.numeroChasis?.let { Dato("Chasis", it) }
+            d.articulo.consultaRunt
+                ?.let { runCatching { ConsultaRunt.valueOf(it) }.getOrNull() }
+                ?.let { ResultadoRunt(it, Modifier.padding(vertical = 4.dp)) }
             Dato("Avalúo", formatoPesos(d.articulo.valorAvaluo))
             Dato("Prestado", "${formatoPesos(d.empeno.monto)} el ${fechaCorta(d.empeno.fechaInicio.aFecha())}")
         }

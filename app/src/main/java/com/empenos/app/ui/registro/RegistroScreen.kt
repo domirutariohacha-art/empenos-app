@@ -1,5 +1,8 @@
 package com.empenos.app.ui.registro
 
+import com.empenos.app.domain.ConsultaRunt
+import com.empenos.app.domain.normalizarPlaca
+import com.empenos.app.domain.problemaPlacaMoto
 import androidx.compose.animation.Crossfade
 import com.empenos.app.ui.tema.LogoDeMarca
 import com.empenos.app.ui.tema.LogosConNombre
@@ -123,6 +126,12 @@ fun RegistroScreen(
     var modelo by rememberSaveable { mutableStateOf("") }
     var imei by rememberSaveable { mutableStateOf("") }
     var imeiRepetido by rememberSaveable { mutableStateOf("") }
+    var placa by rememberSaveable { mutableStateOf("") }
+    var numeroMotor by rememberSaveable { mutableStateOf("") }
+    var numeroChasis by rememberSaveable { mutableStateOf("") }
+    // Lo que se vio en el RUNT, con la placa consultada: si la placa cambia, ya no vale.
+    var consultaRunt by remember { mutableStateOf<Pair<String, ConsultaRunt>?>(null) }
+    var verRunt by remember { mutableStateOf(false) }
     var metodoImei by rememberSaveable { mutableStateOf("MANUAL") }
     var avaluo by rememberSaveable { mutableStateOf("") }
     var nombre by rememberSaveable { mutableStateOf("") }
@@ -233,6 +242,8 @@ fun RegistroScreen(
         imei = guardado.imei; imeiRepetido = guardado.imei; metodoImei = guardado.metodoImei
         avaluo = guardado.valorAvaluo.toString()
         cedula = guardado.cedula; nombre = guardado.nombreCliente; telefono = guardado.telefono
+        placa = guardado.placa; numeroMotor = guardado.numeroMotor; numeroChasis = guardado.numeroChasis
+        viewModel.datosMoto(editando)?.consultaRunt?.let { consultaRunt = guardado.placa to it }
         monto = guardado.monto.toString()
         inicio = guardado.fechaInicio; vencimiento = guardado.fechaVencimiento
         claveGuardada = viewModel.tipoDeClave(editando)
@@ -241,6 +252,7 @@ fun RegistroScreen(
     if (!listo) return
 
     val esCelular = tipo == RegistroViewModel.TIPO_CELULAR
+    val esMoto = tipo == RegistroViewModel.TIPO_MOTO
 
     // Con los primeros 8 dígitos del IMEI se busca el modelo. Solo llena si los campos están vacíos
     // o si los había llenado el IMEI anterior; lo que escribió la persona no se toca.
@@ -328,6 +340,7 @@ fun RegistroScreen(
         avisoFoto = null; llenadoPorImei = false; tacLlenado = null
         marca = ""; modelo = ""; imei = ""; imeiRepetido = ""; metodoImei = "MANUAL"; avaluo = ""
         consultaColombia = null
+        placa = ""; numeroMotor = ""; numeroChasis = ""; consultaRunt = null
         tipoClave = SIN_CLAVE; puntosClave = emptyList(); pinClave = ""; textoClave = ""
         claveProbada = false; claveTocada = false
         nombre = ""; cedula = ""; telefono = ""; monto = ""
@@ -342,6 +355,7 @@ fun RegistroScreen(
         val faltaAlgo = marca.isBlank() || avaluo.isBlank() || nombre.isBlank() || cedula.isBlank() ||
             monto.isBlank() || !vencimiento.isAfter(inicio) ||
             (esCelular && (imei.length != 15 || (!escaneado && imeiRepetido != imei))) ||
+            (esMoto && problemaPlacaMoto(placa) != null) ||
             (esCelular && claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)?.problema() != null)
         if (faltaAlgo) {
             // Sube al inicio para que se vea el primer campo marcado.
@@ -373,6 +387,10 @@ fun RegistroScreen(
             fotosNuevas = fotosPendientes,
             fichaTecnica = fichaTecnica?.takeIf { it.first == imei }?.second,
             imagenReferencia = imagenModelo?.takeIf { it.first == imei }?.second,
+            placa = if (esMoto) placa else "",
+            numeroMotor = if (esMoto) numeroMotor else "",
+            numeroChasis = if (esMoto) numeroChasis else "",
+            consultaRunt = consultaRunt?.takeIf { esMoto && it.first == normalizarPlaca(placa) }?.second,
         )
         guardando = true
         alcance.launch {
@@ -451,6 +469,35 @@ fun RegistroScreen(
                 modelo, { modelo = it; llenadoPorImei = false }, "Modelo (opcional)",
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
+            if (esMoto) {
+                Campo(
+                    placa, { placa = normalizarPlaca(it).take(7) }, "Placa",
+                    error = if (intentado) problemaPlacaMoto(placa) else null,
+                    ayuda = "Como ABC12D",
+                    teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                )
+                BotonRunt(activo = problemaPlacaMoto(placa) == null) { verRunt = true }
+                consultaRunt?.takeIf { it.first == normalizarPlaca(placa) }?.let { (_, resultado) ->
+                    ResultadoRunt(resultado, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                Campo(
+                    numeroMotor, { numeroMotor = it.uppercase().take(25) }, "Número de motor (opcional)",
+                    teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                )
+                Campo(
+                    numeroChasis, { numeroChasis = it.uppercase().take(25) }, "Número de chasis (opcional)",
+                    ayuda = "Compáralos con la tarjeta de propiedad y con el RUNT",
+                    teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                )
+                if (verRunt) {
+                    HojaRunt(
+                        placa = placa,
+                        documento = cedula,
+                        alElegir = { resultado -> consultaRunt = normalizarPlaca(placa) to resultado; verRunt = false },
+                        alCerrar = { verRunt = false },
+                    )
+                }
+            }
             if (esCelular) {
                 Campo(
                     valor = imei,

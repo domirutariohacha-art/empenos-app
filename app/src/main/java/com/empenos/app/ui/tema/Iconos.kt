@@ -36,6 +36,33 @@ object Iconos {
         "M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
     )
 
+    val Candado = linea(
+        "candado",
+        "M6 11h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z",
+        "M8 11V7a4 4 0 0 1 8 0v4",
+        "M12 15v2",
+    )
+    val Huella = linea(
+        "huella",
+        "M6.5 19.5c1.5-2 2.5-4.5 2.5-7.5a3 3 0 0 1 6 0c0 1-.1 2-.3 3",
+        "M12 12c0 3.5-1 6.5-3 9",
+        "M14.5 18.5c-.3 1-.7 2-1.2 2.9",
+        "M4.5 15.5A10 10 0 0 0 5 12a7 7 0 0 1 12.2-4.7",
+        "M19 10.5c.3 1 .3 2.2.1 3.9",
+    )
+    val Ojo = linea(
+        "ojo",
+        "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z",
+        "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+    )
+    val OjoTachado = linea(
+        "ojo-tachado",
+        "M9.9 5.2A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2",
+        "M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6",
+        "M9.9 9.9a3 3 0 0 0 4.2 4.2",
+        "M3 3l18 18",
+    )
+
     private fun linea(nombre: String, vararg trazos: String): ImageVector {
         val constructor = ImageVector.Builder(
             name = nombre,

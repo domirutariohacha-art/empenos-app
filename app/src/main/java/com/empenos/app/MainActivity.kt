@@ -6,7 +6,23 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.empenos.app.ui.irA
 import com.empenos.app.ui.volver
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.lifecycle.ViewModelProvider
+import com.empenos.app.seguridad.CuentaLocal
+import com.empenos.app.seguridad.PreferenciasAndroid
+import com.empenos.app.seguridad.ResultadoCrear
+import com.empenos.app.seguridad.ResultadoEntrada
+import com.empenos.app.seguridad.pedirHuella
+import com.empenos.app.seguridad.puedeUsarHuella
+import com.empenos.app.ui.acceso.AccesoViewModel
+import com.empenos.app.ui.acceso.CrearUsuarioScreen
+import com.empenos.app.ui.acceso.EntrarScreen
+import com.empenos.app.ui.acceso.EstadoAcceso
+import com.empenos.app.ui.acceso.OfrecerHuellaDialogo
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -60,7 +76,21 @@ import com.empenos.app.ui.tema.Marca
 import com.empenos.app.ui.tema.TemaEmpenos
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+    private val cuenta: CuentaLocal by lazy { CuentaLocal(PreferenciasAndroid(applicationContext)) }
+    private var acceso: EstadoAcceso? = null
+
+    // Girar la pantalla también pasa por onStop: eso no cuenta como irse al fondo.
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) acceso?.alIrAlFondo()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        acceso?.alVolver()
+    }
 
     private val base: EmpenosDatabase by lazy { EmpenosDatabase.crear(applicationContext) }
     // Bases de TAC: primero la moderna; si no está, la de Osmocom (teléfonos viejos). Se leen la primera vez que se usan.
@@ -81,6 +111,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.White.toArgb(), Color.White.toArgb()),
         )
         super.onCreate(savedInstanceState)
+        // Se toma antes de dibujar: si la pantalla se rehízo en segundo plano, onStart ya debe poder bloquear.
+        val estado = ViewModelProvider(this)[AccesoViewModel::class.java].estado
+        acceso = estado
         setContent {
             TemaEmpenos {
                 val registro = remember {
@@ -95,16 +128,91 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
-                Aplicacion(registro, lista)
+                // Bloqueada, la app no se dibuja (ni sus ventanas, cámara o teclado); lo escrito se guarda aparte.
+                val guardado = rememberSaveableStateHolder()
+                if (estado.abierta) {
+                    guardado.SaveableStateProvider("app") { Aplicacion(registro, lista, alBloquear = { estado.bloquear() }) }
+                }
+                Acceso(estado)
             }
         }
+    }
+
+    /** Pantalla de crear usuario o de entrar, encima de la app mientras esté bloqueada. */
+    @Composable
+    private fun Acceso(estado: EstadoAcceso) {
+        // Se vuelve a leer cada vez que se bloquea: un giro a mitad de "Creando…" no deja la pantalla de crear.
+        var existe by remember(estado.abierta) { mutableStateOf(cuenta.existe()) }
+        var mensaje by remember { mutableStateOf<String?>(null) }
+        var ofrecerHuella by remember { mutableStateOf(false) }
+        var huellaActiva by remember { mutableStateOf(cuenta.huellaActiva) }
+
+        fun conHuella() = pedirHuella(
+            actividad = this,
+            alEntrar = { mensaje = null; estado.entro() },
+            alFallar = { mensaje = it },
+            alInvalidarse = {
+                cuenta.olvidarHuella()
+                huellaActiva = false
+                mensaje = "Tus huellas cambiaron. Entra con tu contraseña"
+            },
+        )
+
+        fun entroConClave() {
+            estado.entro()
+            if (!cuenta.huellaOfrecida && puedeUsarHuella(this)) ofrecerHuella = true
+        }
+
+        if (ofrecerHuella && estado.abierta) {
+            OfrecerHuellaDialogo(
+                alActivar = {
+                    ofrecerHuella = false
+                    // Solo queda como ofrecida si se activó; si falla o se cancela, se ofrece la próxima vez.
+                    pedirHuella(
+                        actividad = this,
+                        alEntrar = { cuenta.huellaActiva = true; cuenta.huellaOfrecida = true; huellaActiva = true },
+                        alFallar = {},
+                        alInvalidarse = {},
+                    )
+                },
+                alNoAhora = { cuenta.huellaOfrecida = true; ofrecerHuella = false },
+            )
+        }
+        if (estado.abierta) return
+
+        // Con la pantalla de acceso a la vista, atrás cierra la app en vez de moverse entre pestañas.
+        BackHandler { finish() }
+        if (!existe) {
+            CrearUsuarioScreen(
+                alCrear = { usuario, clave, repetir ->
+                    cuenta.crear(usuario, clave, repetir).also {
+                        if (it == ResultadoCrear.Lista) runOnUiThread { existe = true; entroConClave() }
+                    }
+                },
+            )
+            return
+        }
+        val huellaDisponible = huellaActiva && puedeUsarHuella(this)
+        // Al aparecer la pantalla de entrar, la huella se pide sola una vez.
+        LaunchedEffect(Unit) { if (huellaDisponible) conHuella() }
+        EntrarScreen(
+            usuarioGuardado = cuenta.usuario().orEmpty(),
+            alEntrar = { usuario, clave ->
+                cuenta.entrar(usuario, clave).also {
+                    if (it == ResultadoEntrada.Adentro) runOnUiThread { mensaje = null; entroConClave() }
+                }
+            },
+            huellaDisponible = huellaDisponible,
+            alPedirHuella = ::conHuella,
+            mensaje = mensaje,
+        )
     }
 }
 
 private enum class Pantalla(val texto: String) { REGISTRO("Nuevo empeño"), LISTA("Empeños") }
 
 @Composable
-private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel) {
+private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel, alBloquear: () -> Unit) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
     val alcance = rememberCoroutineScope()
@@ -138,7 +246,7 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Marca.GrisClaro,
-        topBar = { BarraSuperior() },
+        topBar = { BarraSuperior(alBloquear) },
         bottomBar = { MenuInferior(pantalla) { cambiar(it) } },
         snackbarHost = {
             SnackbarHost(avisos) { datos ->
@@ -188,7 +296,7 @@ private fun Aplicacion(registro: RegistroViewModel, lista: ListaViewModel) {
 
 /** Franja azul profundo detrás de la barra de estado y barra azul con el logo blanco. */
 @Composable
-private fun BarraSuperior() {
+private fun BarraSuperior(alBloquear: () -> Unit) {
     Column {
         Box(
             Modifier
@@ -201,10 +309,16 @@ private fun BarraSuperior() {
                 .fillMaxWidth()
                 .height(56.dp)
                 .background(Marca.Azul)
-                .padding(horizontal = 16.dp),
+                .padding(start = 16.dp, end = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            LogoBlanco()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LogoBlanco()
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = alBloquear) {
+                    Icon(Iconos.Candado, contentDescription = "Bloquear la app", tint = Color.White)
+                }
+            }
         }
     }
 }

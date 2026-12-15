@@ -2,6 +2,7 @@ package com.empenos.app.ui.registro
 
 import com.empenos.app.domain.ConsultaRunt
 import com.empenos.app.domain.normalizarPlaca
+import com.empenos.app.domain.esPlacaColombiana
 import com.empenos.app.domain.problemaPlacaMoto
 import androidx.compose.animation.Crossfade
 import com.empenos.app.ui.tema.LogoDeMarca
@@ -473,10 +474,16 @@ fun RegistroScreen(
                 Campo(
                     placa, { placa = normalizarPlaca(it).take(7) }, "Placa",
                     error = if (intentado) problemaPlacaMoto(placa) else null,
-                    ayuda = "Como ABC12D",
+                    ayuda = if (problemaPlacaMoto(placa) == null && !esPlacaColombiana(placa)) {
+                        "Placa de Venezuela: el RUNT no la tiene. Revisa bien los papeles."
+                    } else {
+                        "Como ABC12D"
+                    },
                     teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
                 )
-                BotonRunt(activo = problemaPlacaMoto(placa) == null) { verRunt = true }
+                if (problemaPlacaMoto(placa) != null || esPlacaColombiana(placa)) {
+                    BotonRunt(activo = problemaPlacaMoto(placa) == null) { verRunt = true }
+                }
                 consultaRunt?.takeIf { it.first == normalizarPlaca(placa) }?.let { (_, resultado) ->
                     ResultadoRunt(resultado, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
                 }

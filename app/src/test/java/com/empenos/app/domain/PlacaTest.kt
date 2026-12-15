@@ -28,4 +28,18 @@ class PlacaTest {
         assertEquals("9C2JC5210PR123456", normalizarSerie(" 9c2 jc5210pr123456 "))
         assertEquals(null, normalizarSerie("  "))
     }
+
+    @Test
+    fun `placas reales de Colombia de las fotos`() {
+        assertEquals(null, problemaPlacaMoto("DAO-67F"))
+        assertEquals(null, problemaPlacaMoto("EYO 33E"))
+        assertEquals(true, esPlacaColombiana("DAO67F"))
+    }
+
+    @Test
+    fun `placas reales de Venezuela de las fotos se aceptan pero no son de Colombia`() {
+        assertEquals(null, problemaPlacaMoto("AC2V55F"))
+        assertEquals(null, problemaPlacaMoto("ap3i07d"))
+        assertEquals(false, esPlacaColombiana("AC2V55F"))
+    }
 }

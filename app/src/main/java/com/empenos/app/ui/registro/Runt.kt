@@ -146,6 +146,9 @@ fun HojaRunt(placa: String, documento: String, alElegir: (ConsultaRunt) -> Unit,
         onDismissRequest = alCerrar,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Marca.Blanco,
+        // Si la hoja escucha el dedo, se queda con el arrastre y la página del RUNT no baja.
+        // Se cierra con atrás o tocando fuera.
+        sheetGesturesEnabled = false,
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp)) {
             Text("Placa ${normalizarPlaca(placa)}", color = Marca.GrisOscuro, style = MaterialTheme.typography.titleMedium)
@@ -188,6 +191,10 @@ private fun PaginaRunt(placa: String, documento: String, modifier: Modifier) {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                // La página trae letras grandes: un poco más pequeñas para que quepa el formulario.
+                settings.textZoom = 85
+                // El arrastre dentro de la página es de la página, no de la hoja.
+                setOnTouchListener { v, _ -> v.parent?.requestDisallowInterceptTouchEvent(true); false }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(vista: WebView, pedido: WebResourceRequest): Boolean =
                         !Runt.esDeLaPagina(pedido.url.toString())

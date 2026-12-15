@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Etiqueta de empeño blanca con el cubo de la marca a color, centrada en la zona segura del ícono. -->
+<!-- Etiqueta de empeño blanca, centrada en la zona segura del ícono. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -11,14 +11,5 @@
         android:scaleX="0.33"
         android:scaleY="0.33">
         <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M60,126L122,64C124,62 126.667,61 130,61L188,57C195.333,56.3333 198.667,59.6667 198,67L194,125C194,128.333 193,131 191,133L129,195C125,199 121,199 117,195L60,138C56,134 56,130 60,126ZM176,92C176,84.268 169.732,78 162,78C154.268,78 148,84.268 148,92C148,99.732 154.268,106 162,106C169.732,106 176,99.732 176,92Z" />
-        <group
-            android:translateX="95.7"
-            android:translateY="109.95"
-            android:scaleX="0.187"
-            android:scaleY="0.187">
-            <path android:fillColor="#F28C1B" android:pathData="M0,75 L129.9,0 L259.8,75 L129.9,150 Z" />
-            <path android:fillColor="#005198" android:pathData="M0,75 L129.9,150 L129.9,300 L0,225 Z" />
-            <path android:fillColor="#003A73" android:pathData="M129.9,150 L259.8,75 L259.8,225 L129.9,300 Z" />
-        </group>
     </group>
 </vector>

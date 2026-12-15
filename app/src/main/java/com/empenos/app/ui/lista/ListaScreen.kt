@@ -71,6 +71,9 @@ fun ListaScreen(
     modifier: Modifier = Modifier,
     alEditar: (Long) -> Unit = {},
     version: Int = 0,
+    /** Filtro que pide la notificación de vencimientos; se usa una vez. */
+    filtroPedido: Alerta? = null,
+    alUsarFiltro: () -> Unit = {},
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
     var cargado by remember { mutableStateOf(false) }
@@ -80,6 +83,12 @@ fun ListaScreen(
     val hoy = LocalDate.now()
     var filtroTipo by rememberSaveable { mutableStateOf<String?>(null) }
     var filtroAlerta by rememberSaveable { mutableStateOf<Alerta?>(null) }
+    LaunchedEffect(filtroPedido) {
+        if (filtroPedido != null) {
+            busqueda = ""; filtroTipo = null; filtroAlerta = filtroPedido
+            alUsarFiltro()
+        }
+    }
     // Con búsqueda o filtros puestos, atrás primero los quita y muestra todo.
     BackHandler(enabled = busqueda.isNotEmpty() || filtroTipo != null || filtroAlerta != null) {
         // Primero se suelta el campo y se esconde el teclado; si no, el teclado vuelve a salir y otro atrás se pierde.

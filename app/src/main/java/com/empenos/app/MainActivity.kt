@@ -1,5 +1,12 @@
 package com.empenos.app
 
+import com.empenos.app.avisos.Avisos
+import com.empenos.app.domain.Alerta
+import android.content.Intent
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.empenos.app.ui.fotos.almacenFotos
 import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.lifecycleScope
@@ -123,6 +130,14 @@ class MainActivity : FragmentActivity() {
         Recuperacion(cuenta, if (configurado) SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CLAVE) else null)
     }
     private var acceso: EstadoAcceso? = null
+    // Filtro que pide la notificación de vencimientos al tocarla (vencidos o por vencer).
+    private var filtroAviso by mutableStateOf<Alerta?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Avisos.filtroDe(intent)?.let { filtroAviso = it }
+    }
 
     // Girar la pantalla también pasa por onStop: eso no cuenta como irse al fondo.
     override fun onStop() {
@@ -147,6 +162,8 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) filtroAviso = Avisos.filtroDe(intent)
+        Avisos.programar(applicationContext)
         // Fotos que quedaron de formularios sin guardar (de hace más de un día) se borran.
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
@@ -226,6 +243,8 @@ class MainActivity : FragmentActivity() {
                             alVerificarClave = { clave -> cuenta.entrar(cuenta.usuario().orEmpty(), clave) },
                             actualizador = actualizador,
                             alActualizar = actualizar,
+                            filtroAviso = filtroAviso,
+                            alUsarFiltroAviso = { filtroAviso = null },
                             confirmarConHuella = { titulo, alOk, alUsarClave ->
                                 // Con huella activa se pide la huella; si se cancela o falla, la contraseña.
                                 if (cuenta.huellaActiva && puedeUsarHuella(this)) {
@@ -243,6 +262,12 @@ class MainActivity : FragmentActivity() {
                             },
                         ) } }
                     AvisoActualizacion(actualizador, actualizar)
+                    val permisoAvisos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                    LaunchedEffect(Unit) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && Avisos.tocaPedirPermiso(this@MainActivity)) {
+                            permisoAvisos.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                 }
                 Acceso(estado)
             }
@@ -432,6 +457,8 @@ private fun Aplicacion(
     confirmarConHuella: (titulo: String, alOk: () -> Unit, alUsarClave: () -> Unit) -> Unit,
     actualizador: Actualizador,
     alActualizar: (VersionServidor) -> Unit,
+    filtroAviso: Alerta?,
+    alUsarFiltroAviso: () -> Unit,
 ) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
@@ -459,6 +486,8 @@ private fun Aplicacion(
         historialTexto = irA(historial, pantalla, nueva).joinToString(",") { it.name }
         pantalla = nueva
     }
+    // Al tocar la notificación de vencimientos se abre la lista con ese filtro.
+    LaunchedEffect(filtroAviso) { if (filtroAviso != null && pantalla != Pantalla.LISTA) cambiar(Pantalla.LISTA) }
     BackHandler(enabled = historial.isNotEmpty()) {
         volver(historial)?.let {
             historialTexto = it.historial.joinToString(",") { p -> p.name }
@@ -609,6 +638,8 @@ private fun Aplicacion(
                     alIrARegistro = { cambiar(Pantalla.REGISTRO) },
                     alEditar = { id -> viendo = id },
                     version = versionLista,
+                    filtroPedido = filtroAviso,
+                    alUsarFiltro = alUsarFiltroAviso,
                 )
                 Pantalla.MAS -> {
                     val correo = remember(cuentaCambiada) { correoGoogle() }

@@ -1,5 +1,10 @@
 package com.empenos.app.ui.mas
 
+import android.os.Build
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.empenos.app.avisos.Avisos
 import com.empenos.app.BuildConfig
 import com.empenos.app.actualizacion.Actualizador
 import com.empenos.app.actualizacion.DetalleActualizacion
@@ -171,6 +176,8 @@ fun MasScreen(
             )
         }
 
+        TarjetaAvisos()
+
         TarjetaVersion(actualizador, alActualizar)
     }
 
@@ -250,6 +257,47 @@ private fun TarjetaVersion(actualizador: Actualizador, alActualizar: (VersionSer
                     Text(if (estado == EstadoActualizacion.Buscando) "Buscando…" else "Buscar actualización", color = Marca.Azul)
                 }
             }
+        }
+    }
+}
+
+/** Interruptor del aviso de cada mañana con los empeños vencidos y por vencer. */
+@Composable
+private fun TarjetaAvisos() {
+    val contexto = LocalContext.current
+    var activo by remember { mutableStateOf(Avisos.activo(contexto) && Avisos.tienePermiso(contexto)) }
+    val permiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        Avisos.cambiar(contexto, ok)
+        activo = ok
+    }
+    fun cambiar(nuevo: Boolean) {
+        if (nuevo && !Avisos.tienePermiso(contexto) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            Avisos.cambiar(contexto, nuevo)
+            activo = nuevo
+        }
+    }
+    Tarjeta {
+        TituloSeccion("Avisos")
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = activo, role = Role.Switch, onValueChange = ::cambiar),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Empeños por vencer", color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                Text(
+                    "Cada mañana a las 8, si hay vencidos o que vencen esta semana",
+                    color = Marca.Suave,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = activo,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(checkedTrackColor = Marca.Azul, checkedThumbColor = Marca.Blanco),
+            )
         }
     }
 }

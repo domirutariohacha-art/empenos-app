@@ -81,6 +81,8 @@ dependencies {
     ksp(libs.androidx.room3.compiler)
 
     implementation(libs.kotlinx.coroutines.core)
+    // Aviso diario de empeños vencidos y por vencer.
+    implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

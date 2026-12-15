@@ -1,5 +1,17 @@
 package com.empenos.app.ui.mas
 
+import com.empenos.app.BuildConfig
+import com.empenos.app.actualizacion.Actualizador
+import com.empenos.app.actualizacion.DetalleActualizacion
+import com.empenos.app.actualizacion.EstadoActualizacion
+import com.empenos.app.actualizacion.VersionServidor
+import com.empenos.app.actualizacion.textoBotonActualizar
+import com.empenos.app.actualizacion.versionDe
+import com.empenos.app.ui.tema.BotonPrincipal
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.height
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +84,8 @@ fun MasScreen(
     correoGoogle: String?,
     alAjustesCobro: () -> Unit,
     alCuentaGoogle: () -> Unit,
+    actualizador: Actualizador,
+    alActualizar: (VersionServidor) -> Unit,
 ) {
     val contexto = LocalContext.current
     var imei by rememberSaveable { mutableStateOf("") }
@@ -156,6 +170,8 @@ fun MasScreen(
                 icono = { Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.size(20.dp)) },
             )
         }
+
+        TarjetaVersion(actualizador, alActualizar)
     }
 
     when (herramienta) {
@@ -198,5 +214,42 @@ private fun FilaAjuste(titulo: String, detalle: String, alTocar: () -> Unit, ico
             Text(detalle, color = Marca.Suave, style = MaterialTheme.typography.bodySmall)
         }
         Icon(Iconos.Flecha, contentDescription = null, tint = Marca.Suave, modifier = Modifier.size(20.dp).rotate(-90f))
+    }
+}
+
+/** Versión instalada y botón para buscar o instalar la nueva, como en Play Store. */
+@Composable
+private fun TarjetaVersion(actualizador: Actualizador, alActualizar: (VersionServidor) -> Unit) {
+    val alcance = rememberCoroutineScope()
+    val estado = actualizador.estado
+    val nueva = versionDe(estado)
+    Tarjeta {
+        TituloSeccion("Versión de la app")
+        Text("Tienes la versión ${BuildConfig.VERSION_NAME}", color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge)
+        when {
+            nueva != null -> {
+                DetalleActualizacion(estado)
+                Spacer(Modifier.height(4.dp))
+                BotonPrincipal(
+                    texto = textoBotonActualizar(estado),
+                    alPulsar = { alActualizar(nueva) },
+                    cargando = estado is EstadoActualizacion.Bajando,
+                    textoCargando = "Bajando…",
+                )
+            }
+            else -> {
+                when (estado) {
+                    EstadoActualizacion.AlDia -> Text("Ya tienes la última versión.", color = Marca.ExitoTexto, style = MaterialTheme.typography.bodyMedium)
+                    is EstadoActualizacion.Error -> Text(estado.motivo, color = Marca.ErrorTexto, style = MaterialTheme.typography.bodyMedium)
+                    else -> Unit
+                }
+                TextButton(
+                    onClick = { alcance.launch { actualizador.buscar() } },
+                    enabled = estado != EstadoActualizacion.Buscando,
+                ) {
+                    Text(if (estado == EstadoActualizacion.Buscando) "Buscando…" else "Buscar actualización", color = Marca.Azul)
+                }
+            }
+        }
     }
 }

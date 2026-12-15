@@ -4,6 +4,7 @@ import { crearFuenteDesdeEntorno } from "./gsmarena.ts";
 import { crearRespondedorDesdeEntorno } from "./preguntas.ts";
 import { crearProveedorDesdeEntorno } from "./proveedor.ts";
 import { leerSeguridad } from "./seguridad.ts";
+import { crearVersionesDesdeEntorno } from "./versiones.ts";
 
 // El hospedaje en internet da el puerto en PORT; en el computador se usa PUERTO o el 3000.
 const puerto = Number(process.env.PORT ?? process.env.PUERTO ?? 3000);
@@ -11,7 +12,8 @@ const seguridad = leerSeguridad(process.env);
 const proveedor = crearProveedorDesdeEntorno(process.env);
 const identificador = crearIdentificadorDesdeEntorno(process.env);
 const preguntas = { fuente: crearFuenteDesdeEntorno(process.env), respondedor: crearRespondedorDesdeEntorno(process.env) };
-crearServidor(proveedor, identificador, preguntas, seguridad).listen(puerto, () => {
+const versiones = crearVersionesDesdeEntorno(process.env);
+crearServidor(proveedor, identificador, preguntas, seguridad, versiones).listen(puerto, () => {
   console.log(`Servidor de consultas IMEI en el puerto ${puerto}`);
   console.log(
     seguridad.claveApp
@@ -24,4 +26,5 @@ crearServidor(proveedor, identificador, preguntas, seguridad).listen(puerto, () 
       ? "Preguntas sobre teléfonos activadas (GSMArena por TollBit)"
       : "Preguntas sobre teléfonos apagadas (faltan TOLLBIT_CLAVE o NVIDIA_CLAVE)",
   );
+  console.log(versiones ? "Actualizaciones de la app activadas" : "Actualizaciones apagadas (faltan SUPABASE_URL o SUPABASE_CLAVE_SECRETA)");
 });

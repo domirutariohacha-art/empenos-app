@@ -108,6 +108,11 @@ import com.empenos.app.ui.tema.LogoBlanco
 import com.empenos.app.ui.tema.Marca
 import com.empenos.app.ui.tema.TemaEmpenos
 import kotlinx.coroutines.launch
+import com.empenos.app.actualizacion.Actualizador
+import com.empenos.app.actualizacion.AvisoActualizacion
+import com.empenos.app.actualizacion.ClienteVersion
+import com.empenos.app.actualizacion.VersionServidor
+import java.io.File
 
 class MainActivity : FragmentActivity() {
 
@@ -190,8 +195,23 @@ class MainActivity : FragmentActivity() {
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
                 val preguntas = remember { ClientePreguntas(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE) }
-                // El servidor gratis duerme cuando no se usa: se despierta apenas se abre la app.
-                LaunchedEffect(Unit) { despertarServidor(AppConfig.SERVER_BASE_URL) }
+                val actualizador = remember {
+                    Actualizador(
+                        ClienteVersion(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE),
+                        versionActual = BuildConfig.VERSION_CODE,
+                        carpeta = File(cacheDir, "actualizacion"),
+                    )
+                }
+                val alcanceActualizar = rememberCoroutineScope()
+                val actualizar: (VersionServidor) -> Unit = { v ->
+                    alcanceActualizar.launch { actualizador.actualizar(this@MainActivity, v) }
+                }
+                // El servidor gratis duerme cuando no se usa: se despierta apenas se abre la app,
+                // y de una vez se pregunta si hay una versión nueva.
+                LaunchedEffect(Unit) {
+                    despertarServidor(AppConfig.SERVER_BASE_URL)
+                    actualizador.buscar()
+                }
                 // Bloqueada, la app no se dibuja (ni sus ventanas, cámara o teclado); lo escrito se guarda aparte.
                 val guardado = rememberSaveableStateHolder()
                 if (estado.abierta) {
@@ -204,6 +224,8 @@ class MainActivity : FragmentActivity() {
                             correoGoogle = { cuenta.correoGoogle() },
                             alVincular = ::vincularDesdeMenu,
                             alVerificarClave = { clave -> cuenta.entrar(cuenta.usuario().orEmpty(), clave) },
+                            actualizador = actualizador,
+                            alActualizar = actualizar,
                             confirmarConHuella = { titulo, alOk, alUsarClave ->
                                 // Con huella activa se pide la huella; si se cancela o falla, la contraseña.
                                 if (cuenta.huellaActiva && puedeUsarHuella(this)) {
@@ -220,6 +242,7 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                         ) } }
+                    AvisoActualizacion(actualizador, actualizar)
                 }
                 Acceso(estado)
             }
@@ -407,6 +430,8 @@ private fun Aplicacion(
     alVincular: suspend () -> String?,
     alVerificarClave: (CharArray) -> ResultadoEntrada,
     confirmarConHuella: (titulo: String, alOk: () -> Unit, alUsarClave: () -> Unit) -> Unit,
+    actualizador: Actualizador,
+    alActualizar: (VersionServidor) -> Unit,
 ) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
@@ -593,6 +618,8 @@ private fun Aplicacion(
                     correoGoogle = correo?.let(::ocultarCorreo),
                     alAjustesCobro = { verAjustes = true },
                     alCuentaGoogle = { confirmarVinculo = true },
+                    actualizador = actualizador,
+                    alActualizar = alActualizar,
                 )
                 }
             }

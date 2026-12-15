@@ -5,6 +5,7 @@ import type { IdentificadorArticulo, TipoArticulo } from "./identificador.ts";
 import type { FuenteFichas } from "./gsmarena.ts";
 import type { Respondedor } from "./preguntas.ts";
 import { ContadorDiario, SIN_CANDADO, claveCorrecta, type Seguridad } from "./seguridad.ts";
+import type { FuenteVersiones } from "./versiones.ts";
 
 export type { Seguridad };
 
@@ -15,6 +16,7 @@ const TAMANO_MAXIMO_FOTO = 1_500_000; // la app manda la foto reducida (unos 100
 const TIPOS: TipoArticulo[] = ["CELULAR", "MOTO", "BICICLETA"];
 const RUTA_PREGUNTA = "/telefono/preguntar";
 const TAMANO_MAXIMO_PREGUNTA = 4_096;
+const RUTA_VERSION = "/app/version";
 
 /** Para preguntar sobre un teléfono: de dónde sale la ficha y quién responde. */
 export interface Preguntas {
@@ -29,12 +31,14 @@ export interface Preguntas {
  *   (si no hay IA configurada responde 503 y la app sigue sin ella)
  * - POST /telefono/preguntar { "marca", "modelo", "pregunta" } → { "respuesta", "fuente": { titulo, url, sitio } }
  *   (la ficha sale de GSMArena por TollBit; sin TOLLBIT_CLAVE o sin IA responde 503)
+ * - GET /app/version → { versionCode, versionName, sha256, tamano, notas, url } para que la app se actualice sola
  */
 export function crearServidor(
   proveedor: ProveedorImei,
   identificador: IdentificadorArticulo | null = null,
   preguntas: Preguntas = { fuente: null, respondedor: null },
   seguridad: Seguridad = SIN_CANDADO,
+  versiones: FuenteVersiones | null = null,
 ): http.Server {
   const contador = new ContadorDiario(seguridad.limiteDia);
   return http.createServer(async (req, res) => {
@@ -50,6 +54,9 @@ export function crearServidor(
     if (pagada && !contador.tomar()) {
       req.resume();
       return enviar(res, 429, { error: "Se alcanzó el límite de hoy en el servidor. Intenta mañana." });
+    }
+    if (req.method === "GET" && req.url === RUTA_VERSION) {
+      return darVersion(res, versiones);
     }
     if (req.method === "POST" && req.url === RUTA_PREGUNTA) {
       return preguntarTelefono(req, res, preguntas);
@@ -160,6 +167,26 @@ async function preguntarTelefono(req: http.IncomingMessage, res: http.ServerResp
   } catch (e) {
     console.error(`Respuesta de la IA falló: ${e instanceof Error ? e.message : "error desconocido"}`);
     return enviar(res, 502, { error: "La IA no pudo responder" });
+  }
+}
+
+async function darVersion(res: http.ServerResponse, versiones: FuenteVersiones | null): Promise<void> {
+  if (!versiones) return enviar(res, 503, { error: "Las actualizaciones no están activadas en el servidor" });
+  try {
+    const v = await versiones.ultima();
+    if (!v) return enviar(res, 404, { error: "Todavía no hay versiones publicadas" });
+    const url = await versiones.enlace(v.archivo);
+    return enviar(res, 200, {
+      versionCode: v.versionCode,
+      versionName: v.versionName,
+      sha256: v.sha256,
+      tamano: v.tamano,
+      notas: v.notas,
+      url,
+    });
+  } catch (e) {
+    console.error(`Buscar la versión falló: ${e instanceof Error ? e.message : "error desconocido"}`);
+    return enviar(res, 502, { error: "No se pudo revisar si hay versión nueva" });
   }
 }
 

@@ -21,3 +21,8 @@ services:
         sync: false
       - key: TOLLBIT_CLAVE
         sync: false
+      # Para las actualizaciones de la app: el APK vive en el balde privado "versiones" de Supabase.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_CLAVE_SECRETA
+        sync: false

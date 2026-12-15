@@ -12,6 +12,10 @@ val propiedadesLocales = Properties().apply {
 }
 fun propiedadLocal(nombre: String): String = propiedadesLocales.getProperty(nombre, "")
 
+// Número de versión: lo sube el script de publicar. La app lo compara con el del servidor para actualizarse.
+val numeroVersion = Properties().apply { file("version.properties").inputStream().use { load(it) } }
+    .getProperty("versionCode").toInt()
+
 android {
     namespace = "com.empenos.app"
     compileSdk = 37
@@ -21,8 +25,8 @@ android {
         // Android 10 como mínimo, según el diseño.
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = numeroVersion
+        versionName = "1.$numeroVersion"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${propiedadLocal("supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CLAVE", "\"${propiedadLocal("supabase.publishableKey")}\"")
@@ -37,7 +41,13 @@ android {
             buildConfigField("String", "SERVER_BASE_URL", "\"${propiedadLocal("servidor.url").ifBlank { "http://127.0.0.1:3000/" }}\"")
         }
         release {
-            isMinifyEnabled = false
+            // Comprimida para que quepa en Supabase (máximo 50 MB por archivo).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Misma llave que las versiones que ya están instaladas: así se instala encima sin desinstalar.
+            // Esa llave es ~/.android/debug.keystore de este computador. Si se pierde, toca desinstalar una vez.
+            signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "SERVER_BASE_URL", "\"${propiedadLocal("servidor.url").ifBlank { "https://servidor-pendiente.example/" }}\"")
         }
     }

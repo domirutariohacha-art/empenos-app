@@ -1,5 +1,7 @@
 package com.empenos.app
 
+import com.empenos.app.logos.ClienteLogos
+import com.empenos.app.logos.LogosPropios
 import com.empenos.app.avisos.Avisos
 import com.empenos.app.domain.Alerta
 import android.content.Intent
@@ -164,6 +166,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) filtroAviso = Avisos.filtroDe(intent)
         Avisos.programar(applicationContext)
+        LogosPropios.iniciar(applicationContext, ClienteLogos(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE))
         // Fotos que quedaron de formularios sin guardar (de hace más de un día) se borran.
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
@@ -228,6 +231,8 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(Unit) {
                     despertarServidor(AppConfig.SERVER_BASE_URL)
                     actualizador.buscar()
+                    // Logos de marcas que pusieron en otros teléfonos (y los de aquí que faltaba subir).
+                    LogosPropios.sincronizar()
                 }
                 // Bloqueada, la app no se dibuja (ni sus ventanas, cámara o teclado); lo escrito se guarda aparte.
                 val guardado = rememberSaveableStateHolder()
@@ -648,6 +653,7 @@ private fun Aplicacion(
                     resumenCobro = "${ajustes.tasa} % mensual · ${ajustes.diasEspera} días de espera",
                     correoGoogle = correo?.let(::ocultarCorreo),
                     alAjustesCobro = { verAjustes = true },
+                    marcasUsadas = { registro.marcasUsadas(it) },
                     alCuentaGoogle = { confirmarVinculo = true },
                     actualizador = actualizador,
                     alActualizar = alActualizar,

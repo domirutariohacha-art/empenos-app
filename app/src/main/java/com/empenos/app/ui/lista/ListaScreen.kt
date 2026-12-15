@@ -258,7 +258,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
                 val almacen = remember { almacenFotos(contexto) }
                 Miniatura(almacen.archivo(fila.portada), 48.dp, modifier = Modifier.padding(end = 12.dp))
             } else {
-                LogoDeArticulo(fila.marca, fila.modelo, modifier = Modifier.padding(top = 2.dp, end = 10.dp), tamano = 22.dp)
+                LogoDeArticulo(fila.marca, fila.modelo, modifier = Modifier.padding(top = 2.dp, end = 10.dp), tamano = 22.dp, tipo = fila.tipo)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(

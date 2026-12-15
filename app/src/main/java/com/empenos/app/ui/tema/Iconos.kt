@@ -74,6 +74,35 @@ object Iconos {
         "M3 3l18 18",
     )
 
+    // Para los artículos cuya marca no tiene logo.
+    val Celular = linea("celular", "M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z", "M11 18.5h2")
+    val Moto = linea(
+        "moto",
+        "M5 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+        "M19 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+        "M8 16h6l3-5",
+        "M4 12h5l2 2h4l1-3",
+        "M16 7h2l1 2-2.5 1.5",
+        "M3.5 9.5h4",
+    )
+    val Bicicleta = linea(
+        "bicicleta",
+        "M5.5 19a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+        "M18.5 19a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+        "M5.5 15.5 9 9h6.5l3 6.5",
+        "M9 9l3.5 6.5 3-6.5",
+        "M8 6.5h3",
+        "M15.5 9 14.8 6h2",
+    )
+
+    /** Ícono del tipo de artículo (CELULAR, MOTO, BICICLETA), o null si el tipo no se conoce. */
+    fun deTipo(tipo: String): ImageVector? = when (tipo) {
+        "CELULAR" -> Celular
+        "MOTO" -> Moto
+        "BICICLETA" -> Bicicleta
+        else -> null
+    }
+
     private fun linea(nombre: String, vararg trazos: String): ImageVector {
         val constructor = ImageVector.Builder(
             name = nombre,

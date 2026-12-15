@@ -1,5 +1,7 @@
 package com.empenos.app.ui.tema
 
+import androidx.compose.material3.Icon
+import com.empenos.app.logos.LogosPropios
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.runtime.remember
@@ -306,6 +308,12 @@ fun LogoDeMarca(
     maxProporcion: Float = 3f,
     descripcion: String? = null,
 ) {
+    // El logo que puso el usuario gana: lo eligió a propósito.
+    LogosPropios.imagen(marca)?.let { propio ->
+        val proporcion = (propio.width.toFloat() / propio.height).coerceIn(0.5f, maxProporcion)
+        Image(propio, contentDescription = descripcion, modifier = modifier.height(tamano).width(tamano * proporcion))
+        return
+    }
     LogosImagen.deMarca(marca)?.let { LogoEnImagen(it, modifier, tamano, maxProporcion, descripcion); return }
     val logo = IconosMarca.de(marca) ?: return
     val vector = remember(logo) {
@@ -330,11 +338,24 @@ fun LogoDeMarca(
     Image(vector, contentDescription = descripcion, modifier = modifier.height(tamano).width(tamano * proporcion))
 }
 
-/** Logo del artículo: el del modelo si lo tiene (NKD, TTR, CR4…); si no, el de la marca. */
+/** Si hay algún logo para la marca: el propio, uno en imagen o uno de trazo. */
 @Composable
-fun LogoDeArticulo(marca: String, modelo: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp) {
+fun hayLogoDeMarca(marca: String): Boolean =
+    LogosPropios.imagen(marca) != null || LogosImagen.deMarca(marca) != null || IconosMarca.de(marca) != null
+
+/**
+ * Logo del artículo: el del modelo si lo tiene (NKD, TTR, CR4…); si no, el de la marca;
+ * y si la marca no tiene logo, el dibujo del tipo (celular, moto o bicicleta) para que no quede vacío.
+ */
+@Composable
+fun LogoDeArticulo(marca: String, modelo: String, modifier: Modifier = Modifier, tamano: Dp = 18.dp, tipo: String = "") {
     val delModelo = LogosImagen.deModelo(modelo)
-    if (delModelo != null) LogoEnImagen(delModelo, modifier, tamano) else LogoDeMarca(marca, modifier, tamano)
+    val delTipo = Iconos.deTipo(tipo)
+    when {
+        delModelo != null -> LogoEnImagen(delModelo, modifier, tamano)
+        hayLogoDeMarca(marca) || delTipo == null -> LogoDeMarca(marca, modifier, tamano)
+        else -> Icon(delTipo, contentDescription = null, tint = Marca.Suave, modifier = modifier.size(tamano))
+    }
 }
 
 /** Logo que viene en imagen PNG, con el mismo alto que los de trazo y hasta tres veces de ancho. */

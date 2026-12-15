@@ -88,10 +88,12 @@ fun MasScreen(
     resumenCobro: String,
     correoGoogle: String?,
     alAjustesCobro: () -> Unit,
+    marcasUsadas: suspend (String) -> List<String> = { emptyList() },
     alCuentaGoogle: () -> Unit,
     actualizador: Actualizador,
     alActualizar: (VersionServidor) -> Unit,
 ) {
+    var verLogos by rememberSaveable { mutableStateOf(false) }
     val contexto = LocalContext.current
     var imei by rememberSaveable { mutableStateOf("") }
     var escaneando by remember { mutableStateOf(false) }
@@ -168,6 +170,12 @@ fun MasScreen(
             )
             HorizontalDivider(color = Marca.Linea)
             FilaAjuste(
+                titulo = "Logos de marcas",
+                detalle = "Ponle logo a las marcas que la app no trae",
+                alTocar = { verLogos = true },
+            )
+            HorizontalDivider(color = Marca.Linea)
+            FilaAjuste(
                 titulo = if (correoGoogle == null) "Vincular cuenta de Google" else "Cambiar cuenta de Google",
                 detalle = correoGoogle?.let { "Recuperas la contraseña con $it" }
                     ?: "Para recuperar la contraseña si la olvidas",
@@ -180,6 +188,8 @@ fun MasScreen(
 
         TarjetaVersion(actualizador, alActualizar)
     }
+
+    if (verLogos) PantallaLogosMarcas(marcasUsadas, alCerrar = { verLogos = false })
 
     when (herramienta) {
         Herramienta.COLOMBIA -> HojaImeiColombia(

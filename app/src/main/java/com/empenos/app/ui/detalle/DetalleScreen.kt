@@ -200,7 +200,7 @@ fun DetalleScreen(
             TituloSeccion("Artículo")
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LogoDeArticulo(d.articulo.marca, d.articulo.modelo, tamano = 20.dp)
+                LogoDeArticulo(d.articulo.marca, d.articulo.modelo, tamano = 20.dp, tipo = d.articulo.tipo)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "${nombreTipo(d.articulo.tipo)} · ${d.articulo.marca} ${d.articulo.modelo}".trim(),

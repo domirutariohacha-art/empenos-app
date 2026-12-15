@@ -6,6 +6,7 @@ import type { FuenteFichas } from "./gsmarena.ts";
 import type { Respondedor } from "./preguntas.ts";
 import { ContadorDiario, SIN_CANDADO, claveCorrecta, type Seguridad } from "./seguridad.ts";
 import type { FuenteVersiones } from "./versiones.ts";
+import { NOMBRE_LOGO, TAMANO_MAXIMO_LOGO, esPng, type FuenteLogos } from "./logos.ts";
 
 export type { Seguridad };
 
@@ -17,6 +18,7 @@ const TIPOS: TipoArticulo[] = ["CELULAR", "MOTO", "BICICLETA"];
 const RUTA_PREGUNTA = "/telefono/preguntar";
 const TAMANO_MAXIMO_PREGUNTA = 4_096;
 const RUTA_VERSION = "/app/version";
+const RUTA_LOGOS = "/logos";
 
 /** Para preguntar sobre un teléfono: de dónde sale la ficha y quién responde. */
 export interface Preguntas {
@@ -32,6 +34,8 @@ export interface Preguntas {
  * - POST /telefono/preguntar { "marca", "modelo", "pregunta" } → { "respuesta", "fuente": { titulo, url, sitio } }
  *   (la ficha sale de GSMArena por TollBit; sin TOLLBIT_CLAVE o sin IA responde 503)
  * - GET /app/version → { versionCode, versionName, sha256, tamano, notas, url } para que la app se actualice sola
+ * - GET /logos → { logos: [{ nombre, version, url }] }; PUT /logos/<nombre>.png (el PNG); DELETE /logos/<nombre>.png
+ *   (logos de marcas que comparten todos los teléfonos)
  */
 export function crearServidor(
   proveedor: ProveedorImei,
@@ -39,6 +43,7 @@ export function crearServidor(
   preguntas: Preguntas = { fuente: null, respondedor: null },
   seguridad: Seguridad = SIN_CANDADO,
   versiones: FuenteVersiones | null = null,
+  logos: FuenteLogos | null = null,
 ): http.Server {
   const contador = new ContadorDiario(seguridad.limiteDia);
   return http.createServer(async (req, res) => {
@@ -57,6 +62,9 @@ export function crearServidor(
     }
     if (req.method === "GET" && req.url === RUTA_VERSION) {
       return darVersion(res, versiones);
+    }
+    if (req.url === RUTA_LOGOS || req.url?.startsWith(RUTA_LOGOS + "/")) {
+      return atenderLogos(req, res, logos);
     }
     if (req.method === "POST" && req.url === RUTA_PREGUNTA) {
       return preguntarTelefono(req, res, preguntas);
@@ -188,6 +196,68 @@ async function darVersion(res: http.ServerResponse, versiones: FuenteVersiones |
     console.error(`Buscar la versión falló: ${e instanceof Error ? e.message : "error desconocido"}`);
     return enviar(res, 502, { error: "No se pudo revisar si hay versión nueva" });
   }
+}
+
+async function atenderLogos(req: http.IncomingMessage, res: http.ServerResponse, logos: FuenteLogos | null): Promise<void> {
+  if (!logos) {
+    req.resume();
+    return enviar(res, 503, { error: "Los logos compartidos no están activados en el servidor" });
+  }
+  const url = req.url ?? "";
+  try {
+    if (url === RUTA_LOGOS) {
+      if (req.method !== "GET") return enviar(res, 404, { error: "No encontrado" });
+      const guardados = await logos.listar();
+      const enlaces = await logos.enlaces(guardados.map((l) => l.nombre));
+      return enviar(res, 200, { logos: guardados.map((l, i) => ({ nombre: l.nombre, version: l.version, url: enlaces[i] })) });
+    }
+    const nombre = url.slice(RUTA_LOGOS.length + 1);
+    if (!NOMBRE_LOGO.test(nombre)) {
+      req.resume();
+      return enviar(res, 400, { error: "Nombre de logo no válido" });
+    }
+    if (req.method === "DELETE") {
+      req.resume();
+      await logos.borrar(nombre);
+      return enviar(res, 200, { ok: true });
+    }
+    if (req.method !== "PUT") {
+      req.resume();
+      return enviar(res, 404, { error: "No encontrado" });
+    }
+    let png: Buffer;
+    try {
+      png = await leerBytes(req, TAMANO_MAXIMO_LOGO);
+    } catch {
+      return enviar(res, 413, { error: "El logo pesa demasiado" });
+    }
+    if (!esPng(png)) return enviar(res, 400, { error: "El logo debe ser una imagen PNG" });
+    await logos.subir(nombre, png);
+    return enviar(res, 200, { ok: true });
+  } catch (e) {
+    console.error(`Logos: ${e instanceof Error ? e.message : "error desconocido"}`);
+    return enviar(res, 502, { error: "No se pudieron guardar o leer los logos" });
+  }
+}
+
+function leerBytes(req: http.IncomingMessage, tamanoMaximo: number): Promise<Buffer> {
+  return new Promise((resolver, rechazar) => {
+    const trozos: Buffer[] = [];
+    let tamano = 0;
+    let pasado = false;
+    req.on("data", (trozo: Buffer) => {
+      if (pasado) return;
+      tamano += trozo.length;
+      if (tamano > tamanoMaximo) {
+        pasado = true;
+        trozos.length = 0;
+        return; // se sigue leyendo sin guardar, para poder responder 413
+      }
+      trozos.push(trozo);
+    });
+    req.on("end", () => (pasado ? rechazar(new Error("Logo demasiado grande")) : resolver(Buffer.concat(trozos))));
+    req.on("error", rechazar);
+  });
 }
 
 function leerCuerpo(req: http.IncomingMessage, tamanoMaximo: number): Promise<string> {

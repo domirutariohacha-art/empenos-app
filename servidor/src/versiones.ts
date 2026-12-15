@@ -73,7 +73,8 @@ export class VersionesSupabase implements FuenteVersiones {
   }
 
   private cabeceras(): Record<string, string> {
-    return { apikey: this.clave, Authorization: `Bearer ${this.clave}` };
+    // Las claves nuevas (sb_secret_) van solo en "apikey": no son JWT y Supabase arma el permiso con ella.
+    return { apikey: this.clave };
   }
 
   async ultima(): Promise<Version | null> {

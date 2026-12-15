@@ -15,6 +15,11 @@ $archivoClave = Join-Path $carpetaClave "supabase-secreta.txt"
 if (-not (Test-Path $archivoClave)) {
     New-Item -ItemType Directory -Force $carpetaClave | Out-Null
     $segura = Read-Host "Pega la clave secreta de Supabase (empieza por sb_secret_) y presiona Enter" -AsSecureString
+    $revisar = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura))
+    # En Supabase hay que tocar el ojo antes de copiar; si no, se copia cortada.
+    if (-not $revisar.StartsWith("sb_secret_") -or $revisar.Length -lt 30) {
+        throw "Esa no es la clave secreta completa. En Supabase toca el ojo para verla entera, cópiala y vuelve a correr el script."
+    }
     $segura | ConvertFrom-SecureString | Set-Content -Encoding ascii $archivoClave
 }
 $segura = Get-Content $archivoClave | ConvertTo-SecureString
@@ -27,27 +32,35 @@ $almacen = "$supabase/storage/v1"
 
 # Las cabeceras van en un archivo temporal para que la clave no quede en la línea de comandos.
 $cabeceras = Join-Path $env:TEMP ("empenos-" + [guid]::NewGuid() + ".txt")
-Set-Content -Encoding ascii $cabeceras "apikey: $clave`r`nAuthorization: Bearer $clave"
+# Las claves nuevas de Supabase (sb_secret_) van solo en "apikey": no son JWT.
+Set-Content -Encoding ascii $cabeceras "apikey: $clave"
 
-function Pedir([string]$metodo, [string]$ruta, [string[]]$extra) {
+# Windows PowerShell les quita las comillas a los argumentos de curl: el JSON siempre va en un archivo.
+$cuerpoJson = Join-Path $env:TEMP ("empenos-cuerpo-" + [guid]::NewGuid() + ".json")
+function Pedir([string]$metodo, [string]$ruta, [string[]]$extra, [string]$json = "") {
+    if ($json) {
+        [IO.File]::WriteAllText($cuerpoJson, $json, (New-Object Text.UTF8Encoding $false))
+        $extra = @("-H", "Content-Type: application/json", "--data-binary", "@$cuerpoJson") + $extra
+    }
     $salida = & curl.exe -s -w "`n%{http_code}" -X $metodo -H "@$cabeceras" @extra "$almacen$ruta"
     $lineas = @($salida)
     return @{ codigo = [int]$lineas[-1]; texto = ($lineas[0..($lineas.Count - 2)] -join "`n") }
 }
 
+$publicado = $false
 try {
     # --- Número de versión ---
     $archivoVersion = Join-Path $raiz "app\version.properties"
     $textoVersion = Get-Content $archivoVersion -Raw
     $anterior = [int]([regex]::Match($textoVersion, "versionCode=(\d+)").Groups[1].Value)
     $nueva = $anterior + 1
-    Set-Content -Encoding ascii -NoNewline $archivoVersion ($textoVersion -replace "versionCode=\d+", "versionCode=$nueva")
+    Set-Content -Encoding ascii -NoNewline -Path $archivoVersion -Value ($textoVersion -replace "versionCode=\d+", "versionCode=$nueva")
     Write-Host "Versión $anterior -> $nueva"
 
     # --- APK comprimido ---
     & .\gradlew.bat assembleRelease -q
     if ($LASTEXITCODE -ne 0) {
-        Set-Content -Encoding ascii -NoNewline $archivoVersion $textoVersion
+        Set-Content -Encoding ascii -NoNewline -Path $archivoVersion -Value $textoVersion
         throw "No se pudo armar el APK. La versión vuelve a $anterior."
     }
     $apk = Join-Path $raiz "app\build\outputs\apk\release\app-release.apk"
@@ -57,7 +70,7 @@ try {
     $nombre = "empenos-$nueva.apk"
 
     # --- Balde privado (si ya existe, Supabase responde 400 o 409 y se sigue) ---
-    $r = Pedir "POST" "/bucket" @("-H", "Content-Type: application/json", "-d", '{"id":"versiones","name":"versiones","public":false}')
+    $r = Pedir "POST" "/bucket" @() '{"id":"versiones","name":"versiones","public":false}'
     if ($r.codigo -ge 300 -and $r.texto -notmatch "already exists|Duplicate") { throw "No se pudo crear el balde: $($r.codigo) $($r.texto)" }
 
     Write-Host "Subiendo $nombre ($([math]::Round($tamano / 1MB, 1)) MB)..."
@@ -79,18 +92,24 @@ try {
     if ($r.codigo -ge 300) { throw "No se pudo subir ultima.json: $($r.codigo) $($r.texto)" }
 
     # --- Se guardan solo las dos últimas versiones para no llenar el espacio gratis (1 GB) ---
-    $r = Pedir "POST" "/object/list/versiones" @("-H", "Content-Type: application/json", "-d", '{"prefix":"","limit":100}')
+    $r = Pedir "POST" "/object/list/versiones" @() '{"prefix":"","limit":100}'
     $viejos = @(($r.texto | ConvertFrom-Json) | ForEach-Object { $_.name } |
         Where-Object { $_ -match "^empenos-(\d+)\.apk$" -and [int]$Matches[1] -lt ($nueva - 1) })
     if ($viejos.Count -gt 0) {
         $cuerpo = @{ prefixes = $viejos } | ConvertTo-Json -Compress
-        Pedir "DELETE" "/object/versiones" @("-H", "Content-Type: application/json", "-d", $cuerpo) | Out-Null
+        Pedir "DELETE" "/object/versiones" @() $cuerpo | Out-Null
         Write-Host "Borradas: $($viejos -join ', ')"
     }
 
+    $publicado = $true
     Write-Host ""
     Write-Host "Listo: versión 1.$nueva publicada. Los teléfonos la verán al abrir la app."
     Write-Host "Recuerda hacer commit de app\version.properties."
 } finally {
-    Remove-Item -Force -ErrorAction SilentlyContinue $cabeceras
+    Remove-Item -Force -ErrorAction SilentlyContinue $cabeceras, $cuerpoJson
+    # Si algo falló antes de publicar, el número de versión vuelve a como estaba.
+    if (-not $publicado -and $textoVersion) {
+        Set-Content -Encoding ascii -NoNewline -Path $archivoVersion -Value $textoVersion
+        Write-Host "No se publicó nada. La versión sigue en $anterior."
+    }
 }

@@ -4,6 +4,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.empenos.app.ui.fotos.Miniatura
 import com.empenos.app.ui.fotos.almacenFotos
 import com.empenos.app.ui.tema.LogoDeArticulo
+import com.empenos.app.ui.tema.LogosImagen
+import com.empenos.app.ui.tema.hayLogoDeMarca
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -183,7 +185,7 @@ fun ListaScreen(
                     alAccion = { filtroTipo = null; filtroAlerta = null },
                 )
             }
-            else -> items(visibles, key = { it.id }) { fila -> TarjetaEmpeno(fila, hoy) { alEditar(fila.id) } }
+            else -> items(visibles, key = { it.id }) { fila -> TarjetaEmpeno(fila, hoy, conTipo = filtroTipo == null) { alEditar(fila.id) } }
         }
     }
 }
@@ -239,13 +241,14 @@ private fun Cifra(texto: String, valor: Int, color: Color, elegida: Boolean, mod
 }
 
 @Composable
-private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit) {
+private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, conTipo: Boolean, alTocar: () -> Unit) {
     val colorEstado = when (fila.alerta) {
         Alerta.VENCIDO -> Marca.ErrorTexto
         Alerta.PROXIMO_VENCIMIENTO -> Marca.AvisoTexto
         Alerta.NINGUNA -> Marca.ExitoTexto
     }
-    val articulo = listOf(nombreTipo(fila.tipo.ifBlank { fila.descripcion.substringBefore(' ') }))
+    // El tipo (Celular, Moto, Bici) solo se escribe en "Todos": si ya se eligió la categoría, sobra.
+    val articulo = listOf(if (conTipo) nombreTipo(fila.tipo.ifBlank { fila.descripcion.substringBefore(' ') }) else "")
         .plus(fila.descripcion.substringAfter(' ', ""))
         .filter { it.isNotBlank() }
         .joinToString(" · ")
@@ -261,13 +264,21 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
                 LogoDeArticulo(fila.marca, fila.modelo, modifier = Modifier.padding(top = 2.dp, end = 10.dp), tamano = 22.dp, tipo = fila.tipo)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    articulo,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Marca.GrisOscuro,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.Top) {
+                    // Con foto, el logo de la marca va pequeño junto al nombre. Sin logo no se pone nada:
+                    // el tipo ya está escrito.
+                    if (fila.portada != null && (LogosImagen.deModelo(fila.modelo) != null || hayLogoDeMarca(fila.marca))) {
+                        LogoDeArticulo(fila.marca, fila.modelo, modifier = Modifier.padding(top = 5.dp, end = 6.dp), tamano = 14.dp)
+                    }
+                    // Hasta dos líneas: los nombres de celulares suelen ser largos y deben leerse completos.
+                    Text(
+                        articulo,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Marca.GrisOscuro,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     fila.nombreCliente.trim() + fila.cedula.takeIf { it.isNotBlank() }?.let { " · CC $it" }.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,

@@ -1,5 +1,7 @@
 package com.empenos.app.ui.detalle
 
+import com.empenos.app.compartir.BotonEnviarCuenta
+import com.empenos.app.compartir.DialogoEnviarCuenta
 import com.empenos.app.domain.ConsultaRunt
 import com.empenos.app.ui.registro.ResultadoRunt
 import androidx.compose.foundation.layout.Arrangement
@@ -99,6 +101,7 @@ fun DetalleScreen(
     var confirmando by remember { mutableStateOf<Confirmacion?>(null) }
     var trabajando by remember { mutableStateOf(false) }
     var verFoto by remember { mutableStateOf<Int?>(null) }
+    var enviandoCuenta by remember { mutableStateOf(false) }
     val contexto = LocalContext.current
     val almacen = remember { almacenFotos(contexto) }
 
@@ -190,6 +193,7 @@ fun DetalleScreen(
                 BotonAzul("Renovar", Modifier.weight(1f)) { confirmando = Confirmacion.Renovar }
                 BotonAzul("Abonar", Modifier.weight(1f)) { confirmando = Confirmacion.Abonar }
             }
+            BotonEnviarCuenta { enviandoCuenta = true }
             if (d.puedePasarAVenta) {
                 TextButton(onClick = { confirmando = Confirmacion.PasarAVenta }) { Text("Pasar a venta", color = Marca.Azul) }
             }
@@ -267,6 +271,10 @@ fun DetalleScreen(
             TextButton(onClick = { alCorregir(d.empeno.id) }) { Text("Corregir datos del empeño", color = Marca.Azul) }
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (enviandoCuenta) {
+        DialogoEnviarCuenta(d, archivosFotos, alCerrar = { enviandoCuenta = false }, alAvisar = alAvisar)
     }
 
     verFoto?.let { inicial ->

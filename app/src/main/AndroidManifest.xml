@@ -9,6 +9,12 @@
     <!-- Aviso de cada mañana con los empeños vencidos y por vencer. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Para mandar el estado de cuenta directo a WhatsApp, si está instalado. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/red"

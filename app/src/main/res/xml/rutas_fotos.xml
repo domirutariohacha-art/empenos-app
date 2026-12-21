@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="fotos" path="fotos/" />
+    <!-- El estado de cuenta que se comparte y las fotos guardadas del artículo. -->
+    <cache-path name="compartir" path="compartir/" />
+    <files-path name="fotos_guardadas" path="fotos/" />
 </paths>

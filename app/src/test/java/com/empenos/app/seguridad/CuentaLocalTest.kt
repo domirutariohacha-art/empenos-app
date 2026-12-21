@@ -101,6 +101,14 @@ class CuentaLocalTest {
     }
 
     @Test
+    fun `el aviso de no cerrarse sola se guarda como ofrecido`() {
+        val cuenta = creada()
+        assertFalse(cuenta.segundoPlanoOfrecido)
+        cuenta.segundoPlanoOfrecido = true
+        assertTrue(cuenta().segundoPlanoOfrecido)
+    }
+
+    @Test
     fun `no se puede crear otro usuario encima del que ya existe`() {
         val cuenta = creada()
         assertEquals(ResultadoCrear.Error("Ya hay un usuario creado"), cuenta.crear("Otro", c("otra1234"), c("otra1234")))

@@ -50,6 +50,10 @@ import com.empenos.app.ui.acceso.CrearUsuarioScreen
 import com.empenos.app.ui.acceso.EntrarScreen
 import com.empenos.app.ui.acceso.EstadoAcceso
 import com.empenos.app.ui.acceso.OfrecerHuellaDialogo
+import com.empenos.app.sistema.OfrecerSegundoPlanoDialogo
+import com.empenos.app.sistema.debeOfrecerSegundoPlano
+import com.empenos.app.sistema.rememberPedirSegundoPlano
+import com.empenos.app.sistema.sinRestriccionBateria
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -325,12 +329,21 @@ class MainActivity : FragmentActivity() {
         var existe by remember(estado.abierta) { mutableStateOf(cuenta.existe()) }
         var mensaje by remember { mutableStateOf<String?>(null) }
         var ofrecerHuella by remember { mutableStateOf(false) }
+        var ofrecerSegundoPlano by remember { mutableStateOf(false) }
+        val pedirSegundoPlano = rememberPedirSegundoPlano()
+
+        // Después de entrar (y de la huella, si se ofreció): que el teléfono no cierre la app. Una sola vez.
+        fun revisarSegundoPlano() {
+            if (debeOfrecerSegundoPlano(cuenta.segundoPlanoOfrecido, sinRestriccionBateria(this@MainActivity))) {
+                ofrecerSegundoPlano = true
+            }
+        }
         // También se vuelve a leer al bloquear: la huella se puede prender o apagar en Más.
         var huellaActiva by remember(estado.abierta) { mutableStateOf(cuenta.huellaActiva) }
 
         fun conHuella() = pedirHuella(
             actividad = this,
-            alEntrar = { mensaje = null; estado.entro() },
+            alEntrar = { mensaje = null; estado.entro(); revisarSegundoPlano() },
             alFallar = { mensaje = it },
             alInvalidarse = {
                 cuenta.olvidarHuella()
@@ -347,7 +360,7 @@ class MainActivity : FragmentActivity() {
 
         fun abrir() {
             estado.entro()
-            if (!cuenta.huellaOfrecida && puedeUsarHuella(this)) ofrecerHuella = true
+            if (!cuenta.huellaOfrecida && puedeUsarHuella(this)) ofrecerHuella = true else revisarSegundoPlano()
         }
 
         fun entroConClave() {
@@ -409,12 +422,26 @@ class MainActivity : FragmentActivity() {
                     // Solo queda como ofrecida si se activó; si falla o se cancela, se ofrece la próxima vez.
                     pedirHuella(
                         actividad = this,
-                        alEntrar = { cuenta.huellaActiva = true; cuenta.huellaOfrecida = true; huellaActiva = true },
-                        alFallar = {},
-                        alInvalidarse = {},
+                        alEntrar = {
+                            cuenta.huellaActiva = true; cuenta.huellaOfrecida = true; huellaActiva = true
+                            revisarSegundoPlano()
+                        },
+                        alFallar = { revisarSegundoPlano() },
+                        alInvalidarse = { revisarSegundoPlano() },
+                        alCancelar = { revisarSegundoPlano() },
                     )
                 },
-                alNoAhora = { cuenta.huellaOfrecida = true; ofrecerHuella = false },
+                alNoAhora = { cuenta.huellaOfrecida = true; ofrecerHuella = false; revisarSegundoPlano() },
+            )
+        }
+        if (ofrecerSegundoPlano && estado.abierta) {
+            OfrecerSegundoPlanoDialogo(
+                alPermitir = {
+                    cuenta.segundoPlanoOfrecido = true
+                    ofrecerSegundoPlano = false
+                    pedirSegundoPlano()
+                },
+                alNoAhora = { cuenta.segundoPlanoOfrecido = true; ofrecerSegundoPlano = false },
             )
         }
         if (estado.abierta) return

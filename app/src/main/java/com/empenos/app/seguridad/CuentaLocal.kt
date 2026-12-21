@@ -131,6 +131,11 @@ class CuentaLocal(
         get() = prefs.texto(HUELLA_OFRECIDA) != null
         set(valor) = prefs.ponerTexto(HUELLA_OFRECIDA, if (valor) "1" else null)
 
+    /** Ya se ofreció que el teléfono no cierre la app para ahorrar batería (se ofrece una sola vez). */
+    var segundoPlanoOfrecido: Boolean
+        get() = prefs.texto(SEGUNDO_PLANO_OFRECIDO) != null
+        set(valor) = prefs.ponerTexto(SEGUNDO_PLANO_OFRECIDO, if (valor) "1" else null)
+
     /** Las huellas del teléfono cambiaron: se apaga la huella y se vuelve a ofrecer al entrar con la contraseña. */
     fun olvidarHuella() {
         huellaActiva = false
@@ -152,6 +157,7 @@ class CuentaLocal(
         const val BLOQUEADO_HASTA = "bloqueadoHasta"
         const val HUELLA = "huella"
         const val HUELLA_OFRECIDA = "huellaOfrecida"
+        const val SEGUNDO_PLANO_OFRECIDO = "segundoPlanoOfrecido"
         const val GOOGLE_ID = "googleId"
         const val GOOGLE_CORREO = "googleCorreo"
         const val VINCULO_OFRECIDO = "vinculoOfrecido"

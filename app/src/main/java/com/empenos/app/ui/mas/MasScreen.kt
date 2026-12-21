@@ -75,6 +75,7 @@ import com.empenos.app.ui.registro.PantallaEscaner
 import com.empenos.app.ui.tema.Campo
 import com.empenos.app.ui.tema.Iconos
 import com.empenos.app.seguridad.ajusteHuella
+import com.empenos.app.sistema.TarjetaSegundoPlano
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.empenos.app.ui.tema.Marca
 import com.empenos.app.ui.tema.Tarjeta
@@ -191,6 +192,7 @@ fun MasScreen(
 
         TarjetaHuella(huellaActiva, hayHuella, alCambiarHuella)
 
+        TarjetaSegundoPlano()
         TarjetaAvisos()
 
         TarjetaVersion(actualizador, alActualizar)

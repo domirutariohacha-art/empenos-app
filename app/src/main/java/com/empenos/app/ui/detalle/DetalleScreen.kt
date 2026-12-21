@@ -113,6 +113,8 @@ fun DetalleScreen(
     val archivosFotos = d.fotos.map { almacen.archivo(it.archivo) }
 
     fun ejecutar(accion: suspend () -> ResultadoCobro, cierra: Boolean = false) {
+        // Dos toques seguidos no cobran dos veces.
+        if (trabajando) return
         trabajando = true
         alcance.launch {
             val resultado = accion()

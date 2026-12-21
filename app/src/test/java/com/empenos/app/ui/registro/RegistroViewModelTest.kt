@@ -544,6 +544,14 @@ class RegistroViewModelTest {
     }
 
     @Test
+    fun `una moto no guarda la ficha tecnica ni la foto de referencia de un celular`() = runBlocking {
+        val ficha = listOf("Chipset" to "Mediatek Dimensity 7300")
+        vm().guardar(datos(tipo = "MOTO", imei = "").copy(fichaTecnica = ficha, imagenReferencia = "modelo.jpg"))
+        assertEquals(null, articulos.single().fichaTecnica)
+        assertEquals(null, articulos.single().imagenReferencia)
+    }
+
+    @Test
     fun `guarda la ficha tecnica con el articulo`() = runBlocking {
         val ficha = listOf("Chipset" to "Mediatek Dimensity 7300", "Batería" to "Li-Po, 5200 mah")
         vm().guardar(datos().copy(fichaTecnica = ficha))

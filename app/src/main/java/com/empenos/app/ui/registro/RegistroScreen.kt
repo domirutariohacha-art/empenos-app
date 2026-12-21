@@ -361,6 +361,8 @@ fun RegistroScreen(
     }
 
     fun intentarGuardar(confirmado: Boolean, sinFotosAceptado: Boolean = false) {
+        // Dos toques seguidos no guardan dos veces.
+        if (guardando) return
         intentado = true
         errorGeneral = null
         if (pendientes.isNotEmpty()) {
@@ -436,7 +438,15 @@ fun RegistroScreen(
         Tarjeta {
             TituloSeccion("Artículo")
             Spacer(Modifier.height(12.dp))
-            SelectorOpciones(TIPOS, tipo, { tipo = it }, texto = ::nombreTipo)
+            SelectorOpciones(TIPOS, tipo, { nuevo ->
+                // Marca y modelo son de un tipo de artículo: al cambiar de tipo se empiezan de cero.
+                if (nuevo != tipo) {
+                    tipo = nuevo
+                    marca = ""
+                    modelo = ""
+                    llenadoPorImei = false
+                }
+            }, texto = ::nombreTipo)
             Spacer(Modifier.height(4.dp))
             BotonFoto(leyendoFoto, avisoFoto) {
                 val tienePermiso = ContextCompat.checkSelfPermission(contexto, Manifest.permission.CAMERA) ==

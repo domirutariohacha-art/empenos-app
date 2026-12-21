@@ -22,6 +22,8 @@ class CuentaLocal(
     private val prefs: Preferencias,
     private val reloj: () -> Long = System::currentTimeMillis,
     private val iteraciones: Int = Contrasena.ITERACIONES,
+    /** Se llama cuando se conoce la contraseña: [nueva] si se acaba de poner. La copia de seguridad la usa para su llave. */
+    private val alConocerClave: (clave: CharArray, nueva: Boolean) -> Unit = { _, _ -> },
 ) {
     fun existe(): Boolean = prefs.texto(HASH) != null
 
@@ -35,6 +37,7 @@ class CuentaLocal(
             validarClave(clave, repetir)?.let { return it }
             prefs.ponerTexto(USUARIO, limpio)
             guardarClave(clave)
+            alConocerClave(clave, true)
             return ResultadoCrear.Lista
         } finally {
             clave.fill('\u0000')
@@ -51,6 +54,7 @@ class CuentaLocal(
             if (!existe()) return ResultadoCrear.Error("No hay un usuario creado")
             validarClave(nueva, repetir)?.let { return it }
             guardarClave(nueva)
+            alConocerClave(nueva, true)
             return ResultadoCrear.Lista
         } finally {
             nueva.fill('\u0000')
@@ -108,6 +112,7 @@ class CuentaLocal(
                 Contrasena.coincide(clave, sal, vueltas, hash)
             if (bien) {
                 prefs.ponerNumero(FALLOS, null)
+                alConocerClave(clave, false)
                 return ResultadoEntrada.Adentro
             }
             val fallos = (prefs.numero(FALLOS) ?: 0) + 1

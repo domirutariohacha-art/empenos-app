@@ -5,6 +5,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import com.empenos.app.avisos.Avisos
+import com.empenos.app.copia.AccionesCopia
+import com.empenos.app.copia.TarjetaCopia
 import com.empenos.app.BuildConfig
 import com.empenos.app.actualizacion.Actualizador
 import com.empenos.app.actualizacion.DetalleActualizacion
@@ -98,6 +100,7 @@ fun MasScreen(
     huellaActiva: () -> Boolean = { false },
     hayHuella: () -> Boolean = { false },
     alCambiarHuella: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit = { _, _ -> },
+    copia: AccionesCopia? = null,
 ) {
     var verLogos by rememberSaveable { mutableStateOf(false) }
     val contexto = LocalContext.current
@@ -189,6 +192,8 @@ fun MasScreen(
                 icono = { Image(painterResource(R.drawable.ic_google), contentDescription = null, modifier = Modifier.size(20.dp)) },
             )
         }
+
+        copia?.let { TarjetaCopia(it, alVincular = alCuentaGoogle) }
 
         TarjetaHuella(huellaActiva, hayHuella, alCambiarHuella)
 

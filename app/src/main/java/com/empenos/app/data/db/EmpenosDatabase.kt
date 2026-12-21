@@ -5,6 +5,9 @@ import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 
+/** La versión de la base. Al subirla hay que agregar su migración. */
+const val VERSION_BASE = 10
+
 @Database(
     entities = [
         ClienteEntidad::class,
@@ -18,7 +21,7 @@ import androidx.room3.RoomDatabase
         PrestamoEntidad::class,
         MovimientoPrestamoEntidad::class,
     ],
-    version = 10,
+    version = VERSION_BASE,
     exportSchema = false,
 )
 abstract class EmpenosDatabase : RoomDatabase() {

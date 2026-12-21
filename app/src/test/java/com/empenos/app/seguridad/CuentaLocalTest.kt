@@ -170,4 +170,16 @@ class CuentaLocalTest {
         assertEquals("u-1", cuenta.googleId())
         assertEquals("ana@gmail.com", cuenta.correoGoogle())
     }
+
+    @Test
+    fun `crear, cambiar y entrar avisan la contrasena para activar la copia`() {
+        val vistas = mutableListOf<Pair<String, Boolean>>()
+        val c = CuentaLocal(PrefsMemoria(), iteraciones = 1000, alConocerClave = { clave, nueva -> vistas += String(clave) to nueva })
+        c.crear("Juan", "secreta1".toCharArray(), "secreta1".toCharArray())
+        c.entrar("Juan", "mala1234".toCharArray())
+        c.entrar("juan", "secreta1".toCharArray())
+        c.cambiarClave("nueva123".toCharArray(), "nueva123".toCharArray())
+        c.cambiarClave("corta".toCharArray(), "corta".toCharArray())
+        assertEquals(listOf("secreta1" to true, "secreta1" to false, "nueva123" to true), vistas)
+    }
 }

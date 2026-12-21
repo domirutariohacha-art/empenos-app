@@ -1,5 +1,6 @@
 package com.empenos.app.seguridad
 
+import com.empenos.app.copia.SesionCopia
 import com.empenos.app.red.ResultadoGoogle
 import com.empenos.app.red.VerificadorGoogle
 
@@ -21,13 +22,18 @@ sealed interface ResultadoRecuperar {
  * Vincula una cuenta de Google y, si se olvida la contraseña, confirma que sea la misma cuenta.
  * [verificador] es null si la app no tiene la configuración de Supabase y Google.
  */
-class Recuperacion(private val cuenta: CuentaLocal, private val verificador: VerificadorGoogle?) {
+class Recuperacion(
+    private val cuenta: CuentaLocal,
+    private val verificador: VerificadorGoogle?,
+    private val sesion: SesionCopia? = null,
+) {
 
     suspend fun vincular(idToken: String, nonce: String): ResultadoVincular {
         val v = verificador ?: return ResultadoVincular.Error(SIN_CONFIGURAR)
         return when (val r = v.verificar(idToken, nonce)) {
             is ResultadoGoogle.Verificada -> {
                 cuenta.vincularGoogle(r.id, r.correo)
+                r.refresco?.let { sesion?.guardar(it) }
                 ResultadoVincular.Vinculada(r.correo)
             }
             ResultadoGoogle.SinInternet -> ResultadoVincular.SinInternet
@@ -40,7 +46,10 @@ class Recuperacion(private val cuenta: CuentaLocal, private val verificador: Ver
         val v = verificador ?: return ResultadoRecuperar.Error(SIN_CONFIGURAR)
         return when (val r = v.verificar(idToken, nonce)) {
             is ResultadoGoogle.Verificada -> when {
-                r.id == vinculada -> ResultadoRecuperar.Permitida
+                r.id == vinculada -> {
+                    r.refresco?.let { sesion?.guardar(it) }
+                    ResultadoRecuperar.Permitida
+                }
                 // Mismo correo con otro id: el usuario se borró o se volvió a crear en el servidor.
                 r.correo.equals(cuenta.correoGoogle(), ignoreCase = true) -> ResultadoRecuperar.Error(
                     "La vinculación con ${ocultarCorreo(r.correo)} ya no es válida en el servidor. No se puede recuperar así."

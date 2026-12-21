@@ -9,15 +9,17 @@ import javax.crypto.SecretKey
 /** Clave AES guardada en el Android Keystore. Nunca se exporta del dispositivo. */
 object ClaveKeystore {
     const val ALIAS = "empenos_patron"
+    /** La llave que guarda en el teléfono la llave de la copia y la sesión de Google. */
+    const val ALIAS_COPIA = "empenos_copia"
 
-    fun obtener(): SecretKey {
+    fun obtener(alias: String = ALIAS): SecretKey {
         val almacen = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (almacen.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (almacen.getKey(alias, null) as? SecretKey)?.let { return it }
 
         val generador = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generador.init(
             KeyGenParameterSpec.Builder(
-                ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)

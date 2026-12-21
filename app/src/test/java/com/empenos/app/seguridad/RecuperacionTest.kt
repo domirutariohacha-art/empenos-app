@@ -84,4 +84,14 @@ class RecuperacionTest {
         assertTrue(r is ResultadoRecuperar.Error && r.motivo.contains("ya no es válida"))
         assertEquals("u-1", cuenta.googleId())
     }
+
+    @Test
+    fun `vincular guarda la sesion para la copia`() = runBlocking {
+        val guarda = com.empenos.app.copia.GuardaMemoria()
+        val sesion = com.empenos.app.copia.SesionCopia(guarda) { com.empenos.app.red.RespuestaSesion.Vencida }
+        respuesta = ResultadoGoogle.Verificada("u-1", "adriana@gmail.com", "r-1")
+        Recuperacion(cuenta, verificador, sesion).vincular("t", "n")
+        assertEquals("r-1", guarda.leer())
+        assertTrue(sesion.hay())
+    }
 }

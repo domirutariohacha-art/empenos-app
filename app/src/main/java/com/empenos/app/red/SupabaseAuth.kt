@@ -7,9 +7,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 sealed interface ResultadoGoogle {
-    data class Verificada(val id: String, val correo: String) : ResultadoGoogle
+    /** [refresco]: el refresh token de la sesión, para la copia de seguridad. */
+    data class Verificada(val id: String, val correo: String, val refresco: String? = null) : ResultadoGoogle
     data object SinInternet : ResultadoGoogle
     data class Rechazada(val motivo: String) : ResultadoGoogle
+}
+
+/** Lo que responde Supabase al pedir un token nuevo con el refresh token. */
+sealed interface RespuestaSesion {
+    data class Lista(val acceso: String, val refresco: String) : RespuestaSesion
+    /** La sesión ya no sirve: hay que volver a vincular Google. */
+    data object Vencida : RespuestaSesion
+    data object SinInternet : RespuestaSesion
+    data class Error(val motivo: String) : RespuestaSesion
 }
 
 /** Confirma con Supabase que un ID token de Google es de verdad y devuelve de qué cuenta es. */
@@ -49,6 +59,42 @@ class SupabaseAuth(
             ResultadoGoogle.SinInternet
         }
     }
+
+    /** POST {url}/auth/v1/token?grant_type=refresh_token: un token de acceso nuevo para hablar con el servidor. */
+    suspend fun refrescar(refresco: String): RespuestaSesion = withContext(Dispatchers.IO) {
+        try {
+            val conexion = URL("${url.trimEnd('/')}/auth/v1/token?grant_type=refresh_token").openConnection() as HttpURLConnection
+            try {
+                conexion.requestMethod = "POST"
+                conexion.doOutput = true
+                conexion.connectTimeout = tiempoLimiteMs
+                conexion.readTimeout = tiempoLimiteMs
+                conexion.setRequestProperty("apikey", clave)
+                conexion.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conexion.outputStream.use { it.write(cuerpoRefresco(refresco).toByteArray(Charsets.UTF_8)) }
+                val codigo = conexion.responseCode
+                val flujo = if (codigo in 200..299) conexion.inputStream else conexion.errorStream
+                leerSesion(codigo, flujo?.bufferedReader()?.use { it.readText() }.orEmpty())
+            } finally {
+                conexion.disconnect()
+            }
+        } catch (e: IOException) {
+            RespuestaSesion.SinInternet
+        }
+    }
+}
+
+internal fun cuerpoRefresco(refresco: String): String = """{"refresh_token":"${escapar(refresco)}"}"""
+
+internal fun leerSesion(codigo: Int, cuerpo: String): RespuestaSesion {
+    if (codigo in 200..299) {
+        val acceso = campo(cuerpo, "access_token")
+        val refresco = campo(cuerpo, "refresh_token")
+        return if (acceso.isNullOrBlank() || refresco.isNullOrBlank()) RespuestaSesion.Error("Supabase no devolvió la sesión")
+        else RespuestaSesion.Lista(acceso, refresco)
+    }
+    val vencida = codigo == 401 || (codigo == 400 && listOf("invalid_grant", "refresh_token_not_found", "refresh_token_already_used").any { cuerpo.contains(it) })
+    return if (vencida) RespuestaSesion.Vencida else RespuestaSesion.Error("Supabase respondió $codigo")
 }
 
 internal fun cuerpoIdToken(idToken: String, nonce: String): String =
@@ -66,7 +112,7 @@ internal fun leerRespuesta(codigo: Int, cuerpo: String): ResultadoGoogle {
     val id = campo(usuario, "id")
     val correo = campo(usuario, "email")
     if (id.isNullOrBlank() || correo.isNullOrBlank()) return ResultadoGoogle.Rechazada("Supabase no devolvió el usuario")
-    return ResultadoGoogle.Verificada(id, correo)
+    return ResultadoGoogle.Verificada(id, correo, campo(cuerpo, "refresh_token")?.takeIf { it.isNotBlank() })
 }
 
 private fun campo(json: String, nombre: String): String? =

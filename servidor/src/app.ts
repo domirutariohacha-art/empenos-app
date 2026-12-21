@@ -7,6 +7,7 @@ import type { Respondedor } from "./preguntas.ts";
 import { ContadorDiario, SIN_CANDADO, claveCorrecta, type Seguridad } from "./seguridad.ts";
 import type { FuenteVersiones } from "./versiones.ts";
 import { NOMBRE_LOGO, TAMANO_MAXIMO_LOGO, esPng, type FuenteLogos } from "./logos.ts";
+import { atenderCopias, type Copias } from "./copias.ts";
 
 export type { Seguridad };
 
@@ -19,6 +20,7 @@ const RUTA_PREGUNTA = "/telefono/preguntar";
 const TAMANO_MAXIMO_PREGUNTA = 4_096;
 const RUTA_VERSION = "/app/version";
 const RUTA_LOGOS = "/logos";
+const RUTA_COPIAS = "/copias";
 
 /** Para preguntar sobre un teléfono: de dónde sale la ficha y quién responde. */
 export interface Preguntas {
@@ -36,6 +38,7 @@ export interface Preguntas {
  * - GET /app/version → { versionCode, versionName, sha256, tamano, notas, url } para que la app se actualice sola
  * - GET /logos → { logos: [{ nombre, version, url }] }; PUT /logos/<nombre>.png (el PNG); DELETE /logos/<nombre>.png
  *   (logos de marcas que comparten todos los teléfonos)
+ * - /copias/... copias de seguridad cifradas de cada teléfono (ver copias.ts)
  */
 export function crearServidor(
   proveedor: ProveedorImei,
@@ -44,6 +47,7 @@ export function crearServidor(
   seguridad: Seguridad = SIN_CANDADO,
   versiones: FuenteVersiones | null = null,
   logos: FuenteLogos | null = null,
+  copias: Copias | null = null,
 ): http.Server {
   const contador = new ContadorDiario(seguridad.limiteDia);
   return http.createServer(async (req, res) => {
@@ -65,6 +69,9 @@ export function crearServidor(
     }
     if (req.url === RUTA_LOGOS || req.url?.startsWith(RUTA_LOGOS + "/")) {
       return atenderLogos(req, res, logos);
+    }
+    if (req.url === RUTA_COPIAS || req.url?.startsWith(RUTA_COPIAS + "/")) {
+      return atenderCopias(req, res, copias);
     }
     if (req.method === "POST" && req.url === RUTA_PREGUNTA) {
       return preguntarTelefono(req, res, preguntas);

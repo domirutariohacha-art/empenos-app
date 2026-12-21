@@ -6,7 +6,7 @@
   "description": "Servidor propio de consultas de IMEI para la app de empeños. No guarda datos personales.",
   "scripts": {
     "start": "node src/index.ts",
-    "test": "node --test test/consulta.test.ts test/identificar.test.ts test/preguntar.test.ts test/seguridad.test.ts test/version.test.ts test/logos.test.ts"
+    "test": "node --test test/consulta.test.ts test/identificar.test.ts test/preguntar.test.ts test/seguridad.test.ts test/version.test.ts test/logos.test.ts test/copias.test.ts"
   },
   "engines": {
     "node": ">=22.18"

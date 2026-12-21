@@ -138,14 +138,37 @@ import com.empenos.app.actualizacion.AvisoActualizacion
 import com.empenos.app.actualizacion.ClienteVersion
 import com.empenos.app.actualizacion.VersionServidor
 import java.io.File
+import com.empenos.app.copia.AccionesCopia
+import com.empenos.app.copia.CopiaDanada
+import com.empenos.app.copia.Copias
+import com.empenos.app.copia.OfertaRecuperar
+import com.empenos.app.copia.ResultadoBajar
+import com.empenos.app.copia.aplicarPaquete
+import com.empenos.app.copia.contarDatos
+import com.empenos.app.copia.DatosLocales
+import com.empenos.app.copia.tieneDatos
+import com.empenos.app.copia.textoNombreCopia
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
 
-    private val cuenta: CuentaLocal by lazy { CuentaLocal(PreferenciasAndroid(applicationContext)) }
+    private val cuenta: CuentaLocal by lazy {
+        CuentaLocal(PreferenciasAndroid(applicationContext), alConocerClave = { clave, nueva ->
+            // La llave de la copia se envuelve con la contraseña: al ponerla, o la primera vez que se escribe.
+            val llaves = Copias.llaves(applicationContext)
+            if (llaves != null && (nueva || !llaves.activa())) {
+                runCatching { llaves.envolverCon(clave) }.onSuccess { Copias.pedirPronto(applicationContext) }
+            }
+        })
+    }
     private val ajustes: AjustesCobro by lazy { AjustesCobro(PreferenciasAndroid(applicationContext, "ajustes")) }
     private val recuperacion: Recuperacion by lazy {
         val configurado = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_CLAVE.isNotBlank()
-        Recuperacion(cuenta, if (configurado) SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CLAVE) else null)
+        Recuperacion(
+            cuenta,
+            if (configurado) SupabaseAuth(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CLAVE) else null,
+            Copias.sesion(applicationContext),
+        )
     }
     private var acceso: EstadoAcceso? = null
     // Filtro que pide la notificación de vencimientos al tocarla (vencidos o por vencer).
@@ -182,6 +205,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) filtroAviso = Avisos.filtroDe(intent)
         Avisos.programar(applicationContext)
+        Copias.programar(applicationContext)
         LogosPropios.iniciar(applicationContext, ClienteLogos(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE))
         // Fotos que quedaron de formularios sin guardar (de hace más de un día) se borran.
         lifecycleScope.launch(Dispatchers.IO) {
@@ -286,6 +310,7 @@ class MainActivity : FragmentActivity() {
                             huellaActiva = { cuenta.huellaActiva },
                             hayHuella = { puedeUsarHuella(this) },
                             alCambiarHuella = ::cambiarHuella,
+                            copia = accionesCopia,
                         ) } }
                     AvisoActualizacion(actualizador, actualizar)
                     val permisoAvisos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -297,6 +322,76 @@ class MainActivity : FragmentActivity() {
                 }
                 Acceso(estado)
             }
+        }
+    }
+
+    private val accionesCopia: AccionesCopia by lazy {
+        val archivoBase = { getDatabasePath("empenos.db") }
+        AccionesCopia(
+            vinculado = { Copias.sesion(applicationContext)?.hay() == true },
+            activa = { Copias.llaves(applicationContext)?.activa() == true },
+            activar = { clave ->
+                withContext(Dispatchers.IO) {
+                    when (val r = cuenta.entrar(cuenta.usuario().orEmpty(), clave)) {
+                        ResultadoEntrada.Adentro ->
+                            if (Copias.llaves(applicationContext)?.activa() == true) null else "Este teléfono no deja guardar la llave de la copia"
+                        ResultadoEntrada.Incorrecto -> "Contraseña incorrecta"
+                        is ResultadoEntrada.Espera -> "Espera ${r.segundos} segundos e intenta otra vez"
+                    }
+                }
+            },
+            hacerAhora = { reemplazar -> Copias.hacer(applicationContext, base, reemplazar) },
+            datosLocales = {
+                withContext(Dispatchers.IO) {
+                    val (e, p) = contarDatos(archivoBase())
+                    DatosLocales(e, p, tieneDatos(archivoBase()))
+                }
+            },
+            recuperar = ::recuperarCopia,
+            paraOfrecer = {
+                withContext(Dispatchers.IO) {
+                    val sesion = Copias.sesion(applicationContext)
+                    if (Copias.recuperarOfrecido(applicationContext) || sesion?.hay() != true || tieneDatos(archivoBase())) {
+                        null
+                    } else {
+                        Copias.copia(applicationContext, base)?.estado()?.bases?.firstOrNull()?.let(::textoNombreCopia)
+                    }
+                }
+            },
+            noOfrecerMas = { Copias.marcarRecuperarOfrecido(applicationContext) },
+        )
+    }
+
+    /** Baja la copia, pone sus fotos y su base en lugar de las de aquí y reinicia la app. Devuelve qué pasó si no quedó. */
+    private suspend fun recuperarCopia(clave: CharArray): String? = withContext(Dispatchers.IO) {
+        val copia = Copias.copia(applicationContext, base) ?: return@withContext "Este teléfono no deja guardar la llave de la copia"
+        val fotos = File(filesDir, "fotos").apply { mkdirs() }
+        val r = copia.bajar(clave) { nombre, datos ->
+            if (!nombre.contains('/') && !nombre.contains("..")) File(fotos, nombre).writeBytes(datos)
+        }
+        when (r) {
+            is ResultadoBajar.Recuperada -> {
+                val almacen = runCatching { AlmacenPatron(ClaveKeystore.obtener()) }.getOrNull()
+                    ?: return@withContext "Este teléfono no deja guardar las claves de los teléfonos"
+                try {
+                    aplicarPaquete(applicationContext, r.paquete, almacen, cerrarBase = { base.close() }) {
+                        // Se sigue con la llave de la copia; se envuelve con la contraseña al entrar otra vez.
+                        Copias.llaves(applicationContext)?.usar(r.llave)
+                        Copias.marcarRecuperarOfrecido(applicationContext)
+                        val abrir = packageManager.getLaunchIntentForPackage(packageName)?.let { Intent.makeRestartActivityTask(it.component) }
+                        if (abrir != null) startActivity(abrir)
+                        Runtime.getRuntime().exit(0)
+                    }
+                    null
+                } catch (e: CopiaDanada) {
+                    e.message
+                }
+            }
+            ResultadoBajar.ContrasenaErrada -> "Esa no es la contraseña con la que se hizo la copia"
+            ResultadoBajar.NoHayCopia -> "No hay copias guardadas en el servidor"
+            ResultadoBajar.SinGoogle -> "Vuelve a vincular Google"
+            ResultadoBajar.SinInternet -> "Sin internet. Revisa la conexión e intenta otra vez."
+            is ResultadoBajar.Error -> r.motivo
         }
     }
 
@@ -542,6 +637,7 @@ private fun Aplicacion(
     huellaActiva: () -> Boolean,
     hayHuella: () -> Boolean,
     alCambiarHuella: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit,
+    copia: AccionesCopia,
 ) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     var seccion by rememberSaveable { mutableStateOf(Seccion.EMPENOS) }
@@ -650,6 +746,8 @@ private fun Aplicacion(
             alCancelar = { confirmarVinculo = false },
         )
     }
+    // En un teléfono sin datos, apenas hay Google vinculado, se ofrece recuperar la copia del servidor.
+    OfertaRecuperar(copia, cuentaCambiada)
 
     ModalNavigationDrawer(
         drawerState = menu,
@@ -801,6 +899,7 @@ private fun Aplicacion(
                     huellaActiva = huellaActiva,
                     hayHuella = hayHuella,
                     alCambiarHuella = alCambiarHuella,
+                    copia = copia,
                 )
                 }
             }

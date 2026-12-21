@@ -15,8 +15,10 @@ import androidx.room3.RoomDatabase
         VistaClaveEntidad::class,
         MovimientoEntidad::class,
         FotoEntidad::class,
+        PrestamoEntidad::class,
+        MovimientoPrestamoEntidad::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class EmpenosDatabase : RoomDatabase() {
@@ -28,6 +30,7 @@ abstract class EmpenosDatabase : RoomDatabase() {
     abstract fun listaDao(): ListaDao
     abstract fun cobroDao(): CobroDao
     abstract fun fotoDao(): FotoDao
+    abstract fun prestamoDao(): PrestamoDao
 
     companion object {
         private const val NOMBRE = "empenos.db"
@@ -35,7 +38,7 @@ abstract class EmpenosDatabase : RoomDatabase() {
         /** Base de datos del dispositivo. Funciona sin internet. */
         fun crear(contexto: Context): EmpenosDatabase =
             Room.databaseBuilder(contexto, EmpenosDatabase::class.java, NOMBRE)
-                .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9)
+                .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10)
                 .build()
 
         /** Base en memoria, para pruebas. */

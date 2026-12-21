@@ -133,3 +133,20 @@ val MIGRACION_8_9 = object : Migration(8, 9) {
         MIGRACION_8_9_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/** Versión 10: préstamos de dinero, en tablas propias. No toca los empeños. */
+val MIGRACION_9_10_SQL = listOf(
+    "CREATE TABLE IF NOT EXISTS `prestamos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `lado` TEXT NOT NULL, " +
+        "`nombre` TEXT NOT NULL, `celular` TEXT NOT NULL, `monto` INTEGER NOT NULL, `tasa` INTEGER NOT NULL, " +
+        "`plazoDias` INTEGER NOT NULL, `fechaInicio` INTEGER NOT NULL, `fechaVencimiento` INTEGER NOT NULL, " +
+        "`estado` TEXT NOT NULL, `nota` TEXT, `foto` TEXT, `firma` TEXT)",
+    "CREATE TABLE IF NOT EXISTS `movimientos_prestamo` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`prestamoId` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `valor` INTEGER NOT NULL, `fecha` INTEGER NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_movimientos_prestamo_prestamoId` ON `movimientos_prestamo` (`prestamoId`)",
+)
+
+val MIGRACION_9_10 = object : Migration(9, 10) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_9_10_SQL.forEach { connection.execSQL(it) }
+    }
+}

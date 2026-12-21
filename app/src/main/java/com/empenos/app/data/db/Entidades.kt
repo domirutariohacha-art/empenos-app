@@ -113,3 +113,35 @@ data class FotoEntidad(
     val fecha: Long,
     val portada: Boolean = false,
 )
+
+/**
+ * Un préstamo de dinero, sin artículo. [lado] es ME_DEBEN (yo presté) o YO_DEBO (me prestaron).
+ * Lo que se debe hoy sale de sus movimientos. [foto] y [firma] son nombres de archivo en la carpeta de fotos.
+ */
+@Entity(tableName = "prestamos")
+data class PrestamoEntidad(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val lado: String,
+    val nombre: String,
+    val celular: String = "",
+    val monto: Long,
+    val tasa: Int,
+    val plazoDias: Int = 30,
+    val fechaInicio: Long,
+    val fechaVencimiento: Long,
+    /** ACTIVO, PAGADO o ANULADO. */
+    val estado: String = "ACTIVO",
+    val nota: String? = null,
+    val foto: String? = null,
+    val firma: String? = null,
+)
+
+/** Cada movimiento de plata de un préstamo: PRESTAMO, PRESTAMO_MAS, INTERES, ABONO o PAGO_CAPITAL. No se borra. */
+@Entity(tableName = "movimientos_prestamo", indices = [Index(value = ["prestamoId"])])
+data class MovimientoPrestamoEntidad(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val prestamoId: Long,
+    val tipo: String,
+    val valor: Long,
+    val fecha: Long,
+)

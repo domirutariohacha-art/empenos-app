@@ -15,6 +15,8 @@ object Iconos {
     val Mas = linea("mas", "M12 5v14M5 12h14")
     val Opciones = linea("opciones", "M12 5h.01M12 12h.01M12 19h.01")
     val Lista = linea("lista", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01")
+    val Menu = linea("menu", "M4 6h16M4 12h16M4 18h16")
+    val Plata = linea("plata", "M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5M6 10v4M18 10v4")
     val Buscar = linea("buscar", "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z", "m21 21-4.3-4.3")
     val Alerta = linea("alerta", "M12 8v5", "M12 17h.01", "M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z")
     val Check = linea("check", "m5 12 5 5 9-10")

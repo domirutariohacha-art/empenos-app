@@ -68,11 +68,33 @@ fun BotonEnviarCuenta(alPulsar: () -> Unit) {
 }
 
 /**
- * Pregunta cómo mandar el estado de cuenta (imagen o PDF, con o sin fotos), lo arma y abre WhatsApp.
+ * Pregunta cómo mandar el estado de cuenta de un empeño (imagen o PDF, con o sin fotos), lo arma y abre WhatsApp.
  * [fotos] son los archivos de las fotos del artículo, la portada primero.
  */
 @Composable
 fun DialogoEnviarCuenta(d: DetalleEmpeno, fotos: List<File>, alCerrar: () -> Unit, alAvisar: (String) -> Unit) {
+    DialogoEnviar(
+        aviso = "Le llega al cliente cuánto debe hoy, mes por mes. No lleva su cédula ni la clave del teléfono.",
+        fotos = fotos,
+        textoFotos = if (fotos.size == 1) "Incluir la foto del artículo" else "Incluir las ${fotos.size} fotos del artículo",
+        telefono = d.cliente.telefono,
+        armar = { contexto, comoPdf -> armarDocumento(contexto, d, comoPdf) },
+        alCerrar = alCerrar,
+        alAvisar = alAvisar,
+    )
+}
+
+/** El diálogo de envío, igual para empeños y préstamos. [armar] corre fuera del hilo de la pantalla. */
+@Composable
+fun DialogoEnviar(
+    aviso: String,
+    fotos: List<File>,
+    textoFotos: String,
+    telefono: String,
+    armar: (Context, Boolean) -> File,
+    alCerrar: () -> Unit,
+    alAvisar: (String) -> Unit,
+) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
     var formato by remember { mutableStateOf(IMAGEN) }
@@ -87,7 +109,7 @@ fun DialogoEnviarCuenta(d: DetalleEmpeno, fotos: List<File>, alCerrar: () -> Uni
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Le llega al cliente cuánto debe hoy, mes por mes. No lleva su cédula ni la clave del teléfono.",
+                    aviso,
                     color = Marca.Suave, style = MaterialTheme.typography.bodyMedium,
                 )
                 SelectorOpciones(listOf(IMAGEN, PDF), formato, { formato = it })
@@ -98,7 +120,7 @@ fun DialogoEnviarCuenta(d: DetalleEmpeno, fotos: List<File>, alCerrar: () -> Uni
                     ) {
                         Checkbox(conFotos, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Marca.Azul))
                         Text(
-                            if (fotos.size == 1) "Incluir la foto del artículo" else "Incluir las ${fotos.size} fotos del artículo",
+                            textoFotos,
                             color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -112,7 +134,7 @@ fun DialogoEnviarCuenta(d: DetalleEmpeno, fotos: List<File>, alCerrar: () -> Uni
                     armando = true
                     alcance.launch {
                         val resultado = runCatching {
-                            withContext(Dispatchers.IO) { armarDocumento(contexto, d, formato == PDF) }
+                            withContext(Dispatchers.IO) { armar(contexto, formato == PDF) }
                         }
                         armando = false
                         resultado.onFailure { alAvisar("No se pudo armar el estado de cuenta") }.onSuccess { archivo ->
@@ -122,7 +144,7 @@ fun DialogoEnviarCuenta(d: DetalleEmpeno, fotos: List<File>, alCerrar: () -> Uni
                                 FileProvider.getUriForFile(contexto, autoridad, archivo),
                                 if (formato == PDF) "application/pdf" else "image/png",
                                 if (conFotos) fotos.filter(File::exists).map { FileProvider.getUriForFile(contexto, autoridad, it) } else emptyList(),
-                                d.cliente.telefono,
+                                telefono,
                             )
                             try {
                                 contexto.startActivity(intent)
@@ -159,10 +181,15 @@ private fun armarDocumento(contexto: Context, d: DetalleEmpeno, comoPdf: Boolean
         vence = d.vencimiento,
         logoMarca = logoParaDocumento(contexto, a.marca, a.modelo),
     )
+    return guardarDocumento(contexto, datos, comoPdf, "estado-de-cuenta-${e.id}")
+}
+
+/** Escribe la imagen o el PDF en la carpeta temporal de compartir, borrando los de antes. */
+fun guardarDocumento(contexto: Context, datos: DatosDocumento, comoPdf: Boolean, nombre: String): File {
     val carpeta = File(contexto.cacheDir, "compartir").apply { mkdirs() }
     // Se borran los de antes: cada envío arma el suyo y no hace falta guardarlos.
     carpeta.listFiles()?.forEach { it.delete() }
     val dibujo = DibujoCuenta(contexto)
-    return if (comoPdf) dibujo.pdf(datos, File(carpeta, "estado-de-cuenta-${e.id}.pdf"))
-    else dibujo.png(datos, File(carpeta, "estado-de-cuenta-${e.id}.png"))
+    return if (comoPdf) dibujo.pdf(datos, File(carpeta, "$nombre.pdf"))
+    else dibujo.png(datos, File(carpeta, "$nombre.png"))
 }

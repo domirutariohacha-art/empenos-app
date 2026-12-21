@@ -5,8 +5,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Renglones del estado de cuenta: un mes de interés, un pago de intereses o un abono al capital. */
-enum class TipoFila { MES, PAGO_INTERES, ABONO }
+/**
+ * Renglones del estado de cuenta: un mes de interés, un pago de intereses, un abono al capital
+ * o, en los préstamos de dinero, plata que se prestó de más.
+ */
+enum class TipoFila { MES, PAGO_INTERES, ABONO, PRESTAMO_MAS }
 
 /** Lo que pagó el cliente en una fecha. [tipo] es PAGO_INTERES o ABONO. */
 data class Pago(val fecha: LocalDate, val tipo: TipoFila, val valor: Long)
@@ -26,8 +29,10 @@ data class EstadoCuenta(
     val capitalHoy: Long,
     val interesesPendientes: Long,
     val pagosRecibidos: Long,
+    /** Meses del título. En un préstamo con plata de más hay más filas de mes que meses corridos. */
+    val mesesCuenta: Int? = null,
 ) {
-    val meses: Int get() = filas.count { it.tipo == TipoFila.MES }
+    val meses: Int get() = mesesCuenta ?: filas.count { it.tipo == TipoFila.MES }
     val debeHoy: Long get() = capitalHoy + interesesPendientes
 }
 
@@ -62,7 +67,7 @@ fun estadoDeCuenta(capitalInicial: Long, tasa: Int, inicio: LocalDate, pagos: Li
             when (pago.tipo) {
                 TipoFila.PAGO_INTERES -> pendiente = (pendiente - pago.valor).coerceAtLeast(0)
                 TipoFila.ABONO -> capital = (capital - pago.valor).coerceAtLeast(0)
-                TipoFila.MES -> continue
+                TipoFila.MES, TipoFila.PRESTAMO_MAS -> continue
             }
             pagado += pago.valor
             filas += FilaCuenta(null, fecha, pago.tipo, pago.valor, capital + pendiente)

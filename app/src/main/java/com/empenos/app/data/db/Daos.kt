@@ -161,3 +161,43 @@ interface FotoDao {
     @Query("UPDATE fotos SET portada = (id = :fotoId) WHERE articuloId = :articuloId")
     fun ponerPortada(articuloId: Long, fotoId: Long)
 }
+
+@Dao
+interface PrestamoDao {
+    @Insert
+    fun insertar(prestamo: PrestamoEntidad): Long
+
+    @Update
+    fun actualizar(prestamo: PrestamoEntidad)
+
+    @Insert
+    fun insertarMovimiento(movimiento: MovimientoPrestamoEntidad): Long
+
+    @Query("SELECT * FROM prestamos WHERE id = :id")
+    fun porId(id: Long): PrestamoEntidad?
+
+    @Query("SELECT * FROM prestamos WHERE lado = :lado AND estado = 'ACTIVO' ORDER BY fechaVencimiento ASC, id ASC")
+    fun activos(lado: String): List<PrestamoEntidad>
+
+    /** Fotos y firmas de los préstamos, para que la limpieza de fotos no las borre. */
+    @Query("SELECT foto FROM prestamos WHERE foto IS NOT NULL UNION SELECT firma FROM prestamos WHERE firma IS NOT NULL")
+    fun archivos(): List<String>
+
+    @Query("SELECT * FROM movimientos_prestamo WHERE prestamoId = :prestamoId ORDER BY fecha ASC, id ASC")
+    fun movimientos(prestamoId: Long): List<MovimientoPrestamoEntidad>
+
+    /** Guarda el préstamo con su primer movimiento (la plata que se prestó). */
+    @Transaction
+    fun crear(prestamo: PrestamoEntidad, inicial: MovimientoPrestamoEntidad): Long {
+        val id = insertar(prestamo)
+        insertarMovimiento(inicial.copy(prestamoId = id))
+        return id
+    }
+
+    /** Anota los movimientos y guarda el préstamo en una sola transacción. */
+    @Transaction
+    fun aplicar(prestamo: PrestamoEntidad, movimientos: List<MovimientoPrestamoEntidad>) {
+        movimientos.forEach { insertarMovimiento(it) }
+        actualizar(prestamo)
+    }
+}

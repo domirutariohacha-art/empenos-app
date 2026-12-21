@@ -29,6 +29,11 @@ data class DatosDocumento(
     val cliente: String,
     val vence: LocalDate,
     val logoMarca: Bitmap?,
+    /** "Cuenta del empeño" o "Cuenta del préstamo". */
+    val titulo: String = "Cuenta del empeño",
+    /** Firma de la persona (préstamos), si firmó. */
+    val firma: Bitmap? = null,
+    val nombreFirma: String = "",
 )
 
 /**
@@ -159,7 +164,7 @@ class DibujoCuenta(private val contexto: Context) {
         texto(c, fechaLarga(e.inicio), MARGEN, y, pincel(poppinsBold, 56f, grisOscuro))
         y += 56f
         val meses = if (e.meses == 1) "1 mes" else "${e.meses} meses"
-        texto(c, "Cuenta del empeño ($meses)", MARGEN, y, pincel(inter, 30f, suave))
+        texto(c, "${d.titulo} ($meses)", MARGEN, y, pincel(inter, 30f, suave))
         texto(c, "Corte: ${fechaLarga(e.corte)}", der, y, pincel(interSemi, 30f, grisOscuro, Paint.Align.RIGHT))
         y += 32f
         c?.drawRect(MARGEN, y, der, y + 4f, relleno(azulProfundo))
@@ -213,6 +218,10 @@ class DibujoCuenta(private val contexto: Context) {
                     texto(c, fechaCorta(f.fecha) + " " + f.fecha.year, colMes, b, normal, colInteres - 200f - colMes)
                     texto(c, formatoPesos(f.valor), colInteres, b, derecha)
                 }
+                TipoFila.PRESTAMO_MAS -> {
+                    texto(c, "${fechaCorta(f.fecha)} · Prestó más", colMes, b, pincel(interSemi, 28f, grisOscuro), colInteres - 200f - colMes)
+                    texto(c, "+ " + formatoPesos(f.valor), colInteres, b, pincel(interSemi, 28f, grisOscuro, Paint.Align.RIGHT))
+                }
                 else -> {
                     val que = if (f.tipo == TipoFila.ABONO) "Abono al capital" else "Pagó intereses"
                     texto(c, "${fechaCorta(f.fecha)} · $que", colMes, b, pincel(interSemi, 28f, exito), colInteres - 200f - colMes)
@@ -264,11 +273,23 @@ class DibujoCuenta(private val contexto: Context) {
             Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = azulProfundo },
         )
 
+        // Firma de la persona, pequeña, antes del pie.
+        d.firma?.let { firma ->
+            y += 48f
+            val alto = 120f
+            val ancho = (firma.width * alto / firma.height).coerceAtMost(der - MARGEN)
+            c?.drawBitmap(firma, null, RectF(MARGEN, y, MARGEN + ancho, y + alto), Paint(Paint.FILTER_BITMAP_FLAG))
+            y += alto
+            c?.drawRect(MARGEN, y, MARGEN + 420f, y + 2f, relleno(suave))
+            y += 36f
+            texto(c, "Firma de ${d.nombreFirma}", MARGEN, y, pincel(inter, 26f, suave), der - MARGEN)
+        }
+
         // Pie.
         y += 60f
         c?.drawRect(MARGEN, y, der, y + 2f, separador)
         y += 44f
-        texto(c, "Cuenta del empeño — del ${fechaLarga(e.inicio)} al ${fechaLarga(e.corte)}", MARGEN, y, pincel(inter, 24f, suave), der - MARGEN - 180f)
+        texto(c, "${d.titulo} — del ${fechaLarga(e.inicio)} al ${fechaLarga(e.corte)}", MARGEN, y, pincel(inter, 24f, suave), der - MARGEN - 180f)
         texto(c, "EmpeñosApp", der, y, pincel(poppinsSemi, 24f, suave, Paint.Align.RIGHT))
         return y + 56f
     }

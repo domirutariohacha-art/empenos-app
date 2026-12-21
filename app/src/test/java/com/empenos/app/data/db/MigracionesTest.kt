@@ -148,4 +148,20 @@ class MigracionesTest {
         // La cédula sigue con su índice para buscar rápido.
         assertEquals(1, entero("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_clientes_cedula'"))
     }
+
+    @Test
+    fun `la version 10 crea las tablas de prestamos y no toca los empenos`() {
+        MIGRACION_8_9_SQL.forEach(db::execSQL)
+        val clientes = entero("SELECT COUNT(*) FROM clientes")
+        MIGRACION_9_10_SQL.forEach(db::execSQL)
+        db.execSQL(
+            "INSERT INTO prestamos (lado, nombre, celular, monto, tasa, plazoDias, fechaInicio, fechaVencimiento, estado) " +
+                "VALUES ('ME_DEBEN', 'Juan Pérez', '', 1000000, 10, 30, 0, 0, 'ACTIVO')"
+        )
+        db.execSQL("INSERT INTO movimientos_prestamo (prestamoId, tipo, valor, fecha) VALUES (1, 'PRESTAMO', 1000000, 0)")
+        assertEquals(1, entero("SELECT COUNT(*) FROM prestamos WHERE nota IS NULL AND foto IS NULL AND firma IS NULL"))
+        assertEquals(1, entero("SELECT COUNT(*) FROM movimientos_prestamo"))
+        assertEquals(clientes, entero("SELECT COUNT(*) FROM clientes"))
+        assertEquals(1, entero("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_movimientos_prestamo_prestamoId'"))
+    }
 }

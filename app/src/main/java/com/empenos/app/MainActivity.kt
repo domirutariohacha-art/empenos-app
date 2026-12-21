@@ -68,6 +68,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +76,17 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.rememberDrawerState
+import com.empenos.app.ui.prestamos.DetallePrestamoScreen
+import com.empenos.app.ui.prestamos.NuevoPrestamoScreen
+import com.empenos.app.ui.prestamos.PrestamosScreen
+import com.empenos.app.ui.prestamos.PrestamosViewModel
+import com.empenos.app.ui.prestamos.textosLado
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -175,7 +187,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 almacenFotos(applicationContext).limpiarHuerfanas(
-                    enUso = base.fotoDao().archivos().toSet(),
+                    enUso = (base.fotoDao().archivos() + base.prestamoDao().archivos()).toSet(),
                     antesDe = System.currentTimeMillis() - 24L * 60 * 60 * 1000,
                 )
             }
@@ -218,6 +230,7 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 val lista = remember { ListaViewModel(listaDao = base.listaDao()) }
+                val prestamos = remember { PrestamosViewModel(base.prestamoDao()) }
                 val preguntas = remember { ClientePreguntas(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE) }
                 val actualizador = remember {
                     Actualizador(
@@ -245,6 +258,7 @@ class MainActivity : FragmentActivity() {
                             registro,
                             lista,
                             detalle,
+                            prestamos,
                             ajustes,
                             alBloquear = { estado.bloquear() },
                             correoGoogle = { cuenta.correoGoogle() },
@@ -502,13 +516,19 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Pantalla(val texto: String) { REGISTRO("Nuevo empeño"), LISTA("Empeños"), MAS("Más") }
+private enum class Pantalla(val texto: String, val textoPrestamos: String) {
+    REGISTRO("Nuevo empeño", "Nuevo préstamo"), LISTA("Empeños", "Préstamos"), MAS("Más", "Más"),
+}
+
+/** Las dos partes de la app, que se eligen en el menú ☰. */
+private enum class Seccion(val texto: String) { EMPENOS("Empeños"), PRESTAMOS("Préstamos de dinero") }
 
 @Composable
 private fun Aplicacion(
     registro: RegistroViewModel,
     lista: ListaViewModel,
     detalle: DetalleViewModel,
+    prestamos: PrestamosViewModel,
     ajustes: AjustesCobro,
     alBloquear: () -> Unit,
     correoGoogle: () -> String?,
@@ -524,6 +544,10 @@ private fun Aplicacion(
     alCambiarHuella: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit,
 ) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
+    var seccion by rememberSaveable { mutableStateOf(Seccion.EMPENOS) }
+    // Préstamo abierto en su detalle; null si no hay ninguno.
+    var viendoPrestamo by rememberSaveable { mutableStateOf<Long?>(null) }
+    val menu = rememberDrawerState(DrawerValue.Closed)
     val avisos = remember { SnackbarHostState() }
     val alcance = rememberCoroutineScope()
     // Cada pestaña guarda lo que tenía (formulario a medias, búsqueda, filtros) al cambiar de una a otra.
@@ -546,11 +570,27 @@ private fun Aplicacion(
     fun cambiar(nueva: Pantalla) {
         cerrarEdicion()
         viendo = null
+        viendoPrestamo = null
         historialTexto = irA(historial, pantalla, nueva).joinToString(",") { it.name }
         pantalla = nueva
     }
-    // Al tocar la notificación de vencimientos se abre la lista con ese filtro.
-    LaunchedEffect(filtroAviso) { if (filtroAviso != null && pantalla != Pantalla.LISTA) cambiar(Pantalla.LISTA) }
+    fun cambiarSeccion(nueva: Seccion) {
+        alcance.launch { menu.close() }
+        if (nueva == seccion) return
+        cerrarEdicion()
+        viendo = null
+        viendoPrestamo = null
+        historialTexto = ""
+        seccion = nueva
+        pantalla = if (nueva == Seccion.PRESTAMOS) Pantalla.LISTA else Pantalla.REGISTRO
+    }
+    // Al tocar la notificación de vencimientos se abre la lista de empeños con ese filtro.
+    LaunchedEffect(filtroAviso) {
+        if (filtroAviso != null) {
+            if (seccion != Seccion.EMPENOS) cambiarSeccion(Seccion.EMPENOS)
+            if (pantalla != Pantalla.LISTA) cambiar(Pantalla.LISTA)
+        }
+    }
     BackHandler(enabled = historial.isNotEmpty()) {
         volver(historial)?.let {
             historialTexto = it.historial.joinToString(",") { p -> p.name }
@@ -571,6 +611,8 @@ private fun Aplicacion(
     // Va después de los otros: mientras se corrige, atrás vuelve a la lista sin guardar.
     BackHandler(enabled = editando == null && viendo != null) { viendo = null }
     BackHandler(enabled = editando != null) { cerrarEdicion() }
+    BackHandler(enabled = viendoPrestamo != null) { viendoPrestamo = null; versionLista++ }
+    BackHandler(enabled = menu.isOpen) { alcance.launch { menu.close() } }
 
     fun avisar(texto: String) {
         alcance.launch {
@@ -609,13 +651,17 @@ private fun Aplicacion(
         )
     }
 
+    ModalNavigationDrawer(
+        drawerState = menu,
+        drawerContent = { MenuLateral(seccion, ::cambiarSeccion) },
+    ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Marca.GrisClaro,
         topBar = {
-            BarraSuperior(alBloquear = alBloquear)
+            BarraSuperior(alAbrirMenu = { alcance.launch { menu.open() } }, alBloquear = alBloquear)
         },
-        bottomBar = { MenuInferior(pantalla) { cambiar(it) } },
+        bottomBar = { MenuInferior(pantalla, seccion == Seccion.PRESTAMOS) { cambiar(it) } },
         snackbarHost = {
             SnackbarHost(avisos) { datos ->
                 Snackbar(
@@ -671,6 +717,43 @@ private fun Aplicacion(
                         alCancelar = ::cerrarEdicion,
                     )
                 }
+            } else if (seccion == Seccion.PRESTAMOS && viendoPrestamo != null) {
+                DetallePrestamoScreen(
+                    viewModel = prestamos,
+                    prestamoId = viendoPrestamo!!,
+                    alVolver = { viendoPrestamo = null; versionLista++ },
+                    alTerminar = { mensaje -> viendoPrestamo = null; versionLista++; avisar(mensaje) },
+                    alAvisar = ::avisar,
+                )
+            } else if (seccion == Seccion.PRESTAMOS && pantalla != Pantalla.MAS) estados.SaveableStateProvider("PRESTAMOS-${pantalla.name}") {
+                if (pantalla == Pantalla.REGISTRO) {
+                    NuevoPrestamoScreen(
+                        viewModel = prestamos,
+                        tasaInicial = ajustes.tasa,
+                        alGuardar = { id, lado ->
+                            versionLista++
+                            alcance.launch {
+                                val respuesta = avisos.showSnackbar(
+                                    message = "Préstamo guardado en ${textosLado(lado).titulo}",
+                                    actionLabel = "Ver",
+                                    withDismissAction = false,
+                                )
+                                if (respuesta == SnackbarResult.ActionPerformed) {
+                                    cambiar(Pantalla.LISTA)
+                                    viendoPrestamo = id
+                                }
+                            }
+                        },
+                        alAvisar = ::avisar,
+                    )
+                } else {
+                    PrestamosScreen(
+                        viewModel = prestamos,
+                        alAbrir = { id -> viendoPrestamo = id },
+                        alNuevo = { cambiar(Pantalla.REGISTRO) },
+                        version = versionLista,
+                    )
+                }
             } else if (viendo != null) {
                 DetalleScreen(
                     viewModel = detalle,
@@ -724,11 +807,43 @@ private fun Aplicacion(
             }
         }
     }
+    }
+}
+
+/** El menú ☰: elige entre empeños y préstamos de dinero. */
+@Composable
+private fun MenuLateral(actual: Seccion, alElegir: (Seccion) -> Unit) {
+    ModalDrawerSheet(
+        drawerContainerColor = Marca.Blanco,
+        drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().background(Marca.Azul).windowInsetsPadding(WindowInsets.statusBars).padding(16.dp),
+        ) { LogoBlanco() }
+        Spacer(Modifier.height(8.dp))
+        Seccion.entries.forEach { s ->
+            NavigationDrawerItem(
+                label = { Text(s.texto) },
+                selected = s == actual,
+                onClick = { alElegir(s) },
+                icon = { Icon(if (s == Seccion.EMPENOS) Iconos.Lista else Iconos.Plata, contentDescription = null) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp),
+                modifier = Modifier.padding(horizontal = 12.dp),
+                colors = NavigationDrawerItemDefaults.colors(
+                    selectedContainerColor = Marca.GrisClaro,
+                    selectedTextColor = Marca.Azul,
+                    selectedIconColor = Marca.Azul,
+                    unselectedTextColor = Marca.GrisOscuro,
+                    unselectedIconColor = Marca.Suave,
+                ),
+            )
+        }
+    }
 }
 
 /** Franja azul profundo detrás de la barra de estado y barra azul con el logo blanco. */
 @Composable
-private fun BarraSuperior(alBloquear: () -> Unit) {
+private fun BarraSuperior(alAbrirMenu: () -> Unit, alBloquear: () -> Unit) {
     Column {
         Box(
             Modifier
@@ -741,10 +856,13 @@ private fun BarraSuperior(alBloquear: () -> Unit) {
                 .fillMaxWidth()
                 .height(56.dp)
                 .background(Marca.Azul)
-                .padding(start = 16.dp, end = 4.dp),
+                .padding(start = 4.dp, end = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = alAbrirMenu) {
+                    Icon(Iconos.Menu, contentDescription = "Abrir el menú", tint = Color.White)
+                }
                 LogoBlanco()
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = alBloquear) {
@@ -757,7 +875,7 @@ private fun BarraSuperior(alBloquear: () -> Unit) {
 
 /** Menú inferior de tres destinos; el activo en azul, sin fondo de color. */
 @Composable
-private fun MenuInferior(actual: Pantalla, alElegir: (Pantalla) -> Unit) {
+private fun MenuInferior(actual: Pantalla, prestamos: Boolean, alElegir: (Pantalla) -> Unit) {
     Column {
         HorizontalDivider(color = Marca.Linea)
         NavigationBar(containerColor = Marca.Blanco, tonalElevation = 0.dp) {
@@ -775,7 +893,7 @@ private fun MenuInferior(actual: Pantalla, alElegir: (Pantalla) -> Unit) {
                             contentDescription = null,
                         )
                     },
-                    label = { Text(destino.texto) },
+                    label = { Text(if (prestamos) destino.textoPrestamos else destino.texto) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Marca.Azul,
                         selectedTextColor = Marca.Azul,

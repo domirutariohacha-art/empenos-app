@@ -5,6 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.empenos.app.domain.estadoDeCuenta
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import android.graphics.Bitmap
+import com.empenos.app.domain.MovPrestamo
+import com.empenos.app.domain.estadoDePrestamo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -44,5 +47,30 @@ class DibujoCuentaTest {
     fun `pdf se escribe y empieza con PDF`() {
         val pdf = dibujo.pdf(datos(9), carpeta.newFile("cuenta.pdf"))
         assertEquals("%PDF", pdf.readBytes().copyOfRange(0, 4).toString(Charsets.US_ASCII))
+    }
+
+    @Test
+    fun `la firma hace el documento mas alto`() {
+        val firma = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
+        val conFirma = datos(3).copy(firma = firma, nombreFirma = "Ana Pérez")
+        assertTrue(dibujo.alto(conFirma) > dibujo.alto(datos(3)))
+    }
+
+    @Test
+    fun `un prestamo con prestar mas se dibuja`() {
+        val movs = listOf(
+            MovPrestamo("PRESTAMO", 1_000_000, inicio),
+            MovPrestamo("PRESTAMO_MAS", 200_000, inicio.plusDays(5)),
+        )
+        val prestamo = DatosDocumento(
+            estado = estadoDePrestamo(movs, 10, inicio.plusMonths(2)),
+            articulo = "Préstamo de dinero",
+            cliente = "Juan Pérez",
+            vence = inicio.plusDays(30),
+            logoMarca = null,
+            titulo = "Cuenta del préstamo",
+        )
+        val png = dibujo.png(prestamo, carpeta.newFile("prestamo.png"))
+        assertTrue(png.length() > 0)
     }
 }

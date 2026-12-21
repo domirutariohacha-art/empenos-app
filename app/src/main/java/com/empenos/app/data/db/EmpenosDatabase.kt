@@ -16,7 +16,7 @@ import androidx.room3.RoomDatabase
         MovimientoEntidad::class,
         FotoEntidad::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class EmpenosDatabase : RoomDatabase() {
@@ -35,7 +35,7 @@ abstract class EmpenosDatabase : RoomDatabase() {
         /** Base de datos del dispositivo. Funciona sin internet. */
         fun crear(contexto: Context): EmpenosDatabase =
             Room.databaseBuilder(contexto, EmpenosDatabase::class.java, NOMBRE)
-                .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8)
+                .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9)
                 .build()
 
         /** Base en memoria, para pruebas. */

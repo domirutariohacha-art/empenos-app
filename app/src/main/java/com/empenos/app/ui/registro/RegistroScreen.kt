@@ -17,6 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -284,11 +286,20 @@ fun RegistroScreen(
     }
     val errorAvaluo = obligatorio(avaluo)
     val errorNombre = obligatorio(nombre)
-    val errorCedula = obligatorio(cedula)
     val errorMonto = obligatorio(monto)
     val errorFechas = if (!vencimiento.isAfter(inicio)) "Debe ser posterior al inicio" else null
-    val hayErrores = listOf(errorMarca, errorImei, errorRepetido, errorAvaluo, errorNombre, errorCedula, errorMonto, errorFechas)
-        .any { it != null }
+    val problemaClave = if (esCelular) claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)?.problema() else null
+    // Una sola lista decide si se puede guardar y qué se le dice a la persona que falta.
+    val pendientes = camposPendientes(
+        FormularioRegistro(
+            esCelular = esCelular, esMoto = esMoto, marca = marca, problemaPlaca = problemaPlacaMoto(placa),
+            imei = imei, imeiRepetido = imeiRepetido, escaneado = escaneado, problemaClave = problemaClave,
+            avaluo = avaluo, nombre = nombre, monto = monto, fechasBien = vencimiento.isAfter(inicio),
+        )
+    )
+    val hayErrores = pendientes.isNotEmpty()
+    // Para llevar la pantalla hasta el primer campo que falta.
+    val irA = remember { CampoRegistro.entries.associateWith { BringIntoViewRequester() } }
 
     val permisoCamara = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
         escaneando = concedido
@@ -352,15 +363,9 @@ fun RegistroScreen(
     fun intentarGuardar(confirmado: Boolean, sinFotosAceptado: Boolean = false) {
         intentado = true
         errorGeneral = null
-        // Se recalcula aquí porque "intentado" acaba de cambiar.
-        val faltaAlgo = marca.isBlank() || avaluo.isBlank() || nombre.isBlank() || cedula.isBlank() ||
-            monto.isBlank() || !vencimiento.isAfter(inicio) ||
-            (esCelular && (imei.length != 15 || (!escaneado && imeiRepetido != imei))) ||
-            (esMoto && problemaPlacaMoto(placa) != null) ||
-            (esCelular && claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)?.problema() != null)
-        if (faltaAlgo) {
-            // Sube al inicio para que se vea el primer campo marcado.
-            alcance.launch { desplazamiento.animateScrollTo(0) }
+        if (pendientes.isNotEmpty()) {
+            // Lleva la pantalla hasta el primer campo que falta, que ya queda marcado en rojo.
+            alcance.launch { irA.getValue(pendientes.first()).bringIntoView() }
             return
         }
         if (fotosGuardadas.isEmpty() && fotosPendientes.isEmpty() && !sinFotosAceptado) {
@@ -441,6 +446,7 @@ fun RegistroScreen(
             Spacer(Modifier.height(8.dp))
             Campo(
                 marca, { marca = it; llenadoPorImei = false }, "Marca", error = errorMarca,
+                modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.MARCA)),
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                 // El logo de la marca elegida queda a la derecha del campo, si lo tenemos.
                 iconoFinal = if (LogosConNombre.tieneLogo(marca)) {
@@ -473,6 +479,7 @@ fun RegistroScreen(
             if (esMoto) {
                 Campo(
                     placa, { placa = normalizarPlaca(it).take(7) }, "Placa",
+                    modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.PLACA)),
                     error = if (intentado) problemaPlacaMoto(placa) else null,
                     ayuda = if (problemaPlacaMoto(placa) == null && !esPlacaColombiana(placa)) {
                         "Placa de Venezuela: el RUNT no la tiene. Revisa bien los papeles."
@@ -513,6 +520,7 @@ fun RegistroScreen(
                         metodoImei = "MANUAL"
                     },
                     etiqueta = "IMEI",
+                    modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.IMEI)),
                     error = errorImei,
                     ayuda = porImei?.let { "Es un ${"${it.marca} ${it.modelo}".trim()} · según la ${it.fuente}" }
                         ?: if (escaneado) "Leído con la cámara" else "${imei.length} de 15 dígitos · marca *#06# en el celular",
@@ -596,12 +604,13 @@ fun RegistroScreen(
                 if (!escaneado) {
                     Campo(
                         imeiRepetido, { imeiRepetido = it.filter(Char::isDigit).take(15) }, "Repetir IMEI",
+                        modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.REPETIR_IMEI)),
                         error = errorRepetido,
                         ayuda = if (imeiRepetido.length == 15 && imeiRepetido == imei) "Coincide" else "Escríbelo otra vez para evitar errores",
                         teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                     )
                 }
-                SeccionClave(
+                Box(Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.CLAVE))) { SeccionClave(
                     tipo = tipoClave,
                     alTipo = { tipoClave = it; claveTocada = true },
                     puntos = puntosClave,
@@ -612,16 +621,17 @@ fun RegistroScreen(
                     alContrasena = { textoClave = it; claveTocada = true },
                     probada = claveProbada,
                     alProbada = { claveProbada = it },
-                    error = if (intentado) claveDelFormulario(tipoClave, puntosClave, pinClave, textoClave)?.problema() else null,
+                    error = if (intentado) problemaClave else null,
                     guardada = claveGuardada.takeIf { !claveTocada },
                     alCambiarGuardada = { claveTocada = true; tipoClave = claveGuardada ?: SIN_CLAVE },
                     alVerGuardada = {
                         confirmarConHuella("Ver clave del teléfono", ::mostrarClave) { pedirClaveApp = true }
                     },
-                )
+                ) }
             }
             Campo(
                 avaluo, { avaluo = it.filter(Char::isDigit).take(12) }, "Avalúo",
+                modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.AVALUO)),
                 error = errorAvaluo, prefijo = "$", transformacion = MilesConPuntos,
                 ayuda = "Lo que vale el artículo hoy",
                 teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
@@ -647,8 +657,8 @@ fun RegistroScreen(
             Spacer(Modifier.height(12.dp))
             // La cédula va primero: si el cliente ya vino, se llenan solos el nombre y el celular.
             Campo(
-                cedula, { cedula = it.filter(Char::isDigit).take(12) }, "Cédula", error = errorCedula,
-                ayuda = if (conocido == null) "Si ya vino antes, sus datos se llenan solos" else null,
+                cedula, { cedula = it.filter(Char::isDigit).take(12) }, "Cédula (opcional)",
+                ayuda = if (conocido == null) "Si ya vino antes con su cédula, sus datos se llenan solos" else null,
                 teclado = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             )
             conocido?.takeIf { editando == null }?.let { cliente ->
@@ -657,6 +667,7 @@ fun RegistroScreen(
             }
             Campo(
                 nombre, { nombre = it }, "Nombre completo", error = errorNombre,
+                modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.NOMBRE)),
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
             Campo(
@@ -673,6 +684,7 @@ fun RegistroScreen(
             val tasaHoy = viewModel.tasa()
             Campo(
                 monto, { monto = it.filter(Char::isDigit).take(12) }, "Monto prestado",
+                modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.MONTO)),
                 error = errorMonto, prefijo = "$", transformacion = MilesConPuntos,
                 ayuda = when {
                     avaluoNumero > 0 && montoNumero > avaluoNumero -> "Ojo: supera el avalúo (${formatoPesos(avaluoNumero)})"
@@ -697,11 +709,13 @@ fun RegistroScreen(
                 texto = { "$it días" },
             )
             Spacer(Modifier.height(12.dp))
-            CampoFecha("Vence", vencimiento, error = errorFechas) { eligiendoFecha = "vence" }
+            Box(Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.VENCE))) {
+                CampoFecha("Vence", vencimiento, error = errorFechas) { eligiendoFecha = "vence" }
+            }
         }
 
         // El aviso de campos pendientes desaparece solo cuando ya no queda nada marcado.
-        if (intentado && hayErrores) MensajeError("Revisa los campos marcados en rojo.")
+        if (intentado) mensajePendientes(pendientes)?.let { MensajeError(it) }
         errorGeneral?.let { MensajeError(it) }
         if (!hayErrores && errorGeneral == null && esCelular) {
             Text(

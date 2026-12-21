@@ -137,4 +137,15 @@ class MigracionesTest {
             entero("SELECT COUNT(*) FROM articulos WHERE placa IS NULL AND numeroMotor IS NULL AND numeroChasis IS NULL AND consultaRunt IS NULL"),
         )
     }
+
+    @Test
+    fun `la version 9 deja guardar varios clientes sin cedula y no toca los que habia`() {
+        MIGRACION_8_9_SQL.forEach(db::execSQL)
+        db.execSQL("INSERT INTO clientes (nombre, cedula, telefono) VALUES ('Sin cédula 1', '', '')")
+        db.execSQL("INSERT INTO clientes (nombre, cedula, telefono) VALUES ('Sin cédula 2', '', '')")
+        assertEquals(2, entero("SELECT COUNT(*) FROM clientes WHERE cedula = ''"))
+        assertEquals(1, entero("SELECT COUNT(*) FROM clientes WHERE cedula = '177'"))
+        // La cédula sigue con su índice para buscar rápido.
+        assertEquals(1, entero("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_clientes_cedula'"))
+    }
 }

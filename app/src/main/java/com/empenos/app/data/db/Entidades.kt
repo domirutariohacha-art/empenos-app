@@ -4,8 +4,8 @@ import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 
-/** La cédula es única: un cliente que vuelve es el mismo registro. */
-@Entity(tableName = "clientes", indices = [Index(value = ["cedula"], unique = true)])
+/** Un cliente que vuelve con la misma cédula es el mismo registro. La cédula puede quedar vacía. */
+@Entity(tableName = "clientes", indices = [Index(value = ["cedula"])])
 data class ClienteEntidad(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val nombre: String,

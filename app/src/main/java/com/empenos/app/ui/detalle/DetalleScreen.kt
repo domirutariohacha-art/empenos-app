@@ -250,7 +250,7 @@ fun DetalleScreen(
             TituloSeccion("Cliente")
             Spacer(Modifier.height(8.dp))
             Text(d.cliente.nombre, style = MaterialTheme.typography.bodyLarge, color = Marca.GrisOscuro)
-            Dato("Cédula", d.cliente.cedula)
+            if (d.cliente.cedula.isNotBlank()) Dato("Cédula", d.cliente.cedula)
             if (d.cliente.telefono.isNotBlank()) Dato("Celular", d.cliente.telefono)
         }
 

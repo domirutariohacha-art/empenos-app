@@ -193,7 +193,7 @@ class RegistroViewModel(
         val tipoBloqueo = nuevaClave?.clave?.tipo ?: TIPO_BLOQUEO_NINGUNO
         // Al corregir sin tocar la clave, se deja la que tenía (si sigue siendo celular).
         val conservarClave = datos.claveNueva == null && esCelular && anterior != null
-        val clienteId = guardarCliente(datos)
+        val clienteId = guardarCliente(datos, anterior?.first?.clienteId)
         val marca = normalizarMarca(datos.marca, datos.tipo, articuloDao.marcasUsadas(datos.tipo))
         val articulo = ArticuloEntidad(
             tipo = datos.tipo,
@@ -373,6 +373,8 @@ class RegistroViewModel(
 
     /** Si la cédula ya existe, devuelve el cliente con su historial; si no, null. */
     suspend fun buscarCliente(cedula: String): ClienteConocido? = withContext(Dispatchers.IO) {
+        // Sin cédula no hay a quién buscar: los clientes sin cédula son cada uno distinto.
+        if (cedula.isBlank()) return@withContext null
         val cliente = clienteDao.porCedula(cedula.trim()) ?: return@withContext null
         val hoy = Instant.ofEpochMilli(ahora()).atZone(ZoneId.systemDefault()).toLocalDate()
         val vencimientos = empenoDao.vencimientosActivos(cliente.id).map { milis ->
@@ -410,9 +412,17 @@ class RegistroViewModel(
         }
     }
 
-    /** Un cliente por cédula: si ya existe se reutiliza y se actualizan nombre y teléfono. */
-    private fun guardarCliente(datos: DatosRegistro): Long {
-        val existente = clienteDao.porCedula(datos.cedula)
+    /**
+     * Un cliente por cédula: si ya existe se reutiliza y se actualizan nombre y teléfono.
+     * Sin cédula siempre es un cliente nuevo, para no juntar a personas distintas en una sola.
+     */
+    private fun guardarCliente(datos: DatosRegistro, clienteAnterior: Long?): Long {
+        val existente = if (datos.cedula.isNotBlank()) {
+            clienteDao.porCedula(datos.cedula)
+        } else {
+            // Al corregir un empeño sin cédula se sigue usando su mismo cliente.
+            clienteAnterior?.let(clienteDao::porId)?.takeIf { it.cedula.isBlank() }
+        }
             ?: return clienteDao.insertar(
                 ClienteEntidad(nombre = datos.nombreCliente, cedula = datos.cedula, telefono = datos.telefono)
             )
@@ -427,7 +437,6 @@ class RegistroViewModel(
     private fun validarCampos(datos: DatosRegistro): String? = when {
         datos.marca.isBlank() -> "Falta la marca"
         datos.nombreCliente.isBlank() -> "Falta el nombre del cliente"
-        datos.cedula.isBlank() -> "Falta la cédula"
         datos.monto <= 0 -> "El monto debe ser mayor a cero"
         datos.valorAvaluo <= 0 -> "El avalúo debe ser mayor a cero"
         datos.tipo == TIPO_MOTO -> problemaPlacaMoto(datos.placa)

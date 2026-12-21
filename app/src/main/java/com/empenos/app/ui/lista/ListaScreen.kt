@@ -269,7 +269,7 @@ private fun TarjetaEmpeno(fila: FilaEmpeno, hoy: LocalDate, alTocar: () -> Unit)
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${fila.nombreCliente.trim()} · CC ${fila.cedula}",
+                    fila.nombreCliente.trim() + fila.cedula.takeIf { it.isNotBlank() }?.let { " · CC $it" }.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Marca.Suave,
                     maxLines = 1,

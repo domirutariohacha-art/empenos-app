@@ -265,6 +265,9 @@ class MainActivity : FragmentActivity() {
                                     alUsarClave()
                                 }
                             },
+                            huellaActiva = { cuenta.huellaActiva },
+                            hayHuella = { puedeUsarHuella(this) },
+                            alCambiarHuella = ::cambiarHuella,
                         ) } }
                     AvisoActualizacion(actualizador, actualizar)
                     val permisoAvisos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -291,6 +294,30 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+    /**
+     * Prender o apagar la huella desde Más. Para prenderla se pide la huella una vez: así queda la llave
+     * lista y se sabe que funciona. Si las huellas del teléfono cambiaron, la llave vieja se borra y se pide otra vez.
+     */
+    private fun cambiarHuella(prender: Boolean, listo: (Boolean) -> Unit) {
+        if (!prender) {
+            cuenta.huellaActiva = false
+            cuenta.huellaOfrecida = true
+            listo(false)
+            return
+        }
+        fun pedir(reintento: Boolean) {
+            pedirHuella(
+                actividad = this,
+                alEntrar = { cuenta.huellaActiva = true; cuenta.huellaOfrecida = true; listo(true) },
+                alFallar = { listo(cuenta.huellaActiva) },
+                alInvalidarse = { if (reintento) listo(false) else pedir(reintento = true) },
+                titulo = "Activar la huella",
+                alCancelar = { listo(cuenta.huellaActiva) },
+            )
+        }
+        pedir(reintento = false)
+    }
+
     /** Pantalla de crear usuario o de entrar, encima de la app mientras esté bloqueada. */
     @Composable
     private fun Acceso(estado: EstadoAcceso) {
@@ -298,7 +325,8 @@ class MainActivity : FragmentActivity() {
         var existe by remember(estado.abierta) { mutableStateOf(cuenta.existe()) }
         var mensaje by remember { mutableStateOf<String?>(null) }
         var ofrecerHuella by remember { mutableStateOf(false) }
-        var huellaActiva by remember { mutableStateOf(cuenta.huellaActiva) }
+        // También se vuelve a leer al bloquear: la huella se puede prender o apagar en Más.
+        var huellaActiva by remember(estado.abierta) { mutableStateOf(cuenta.huellaActiva) }
 
         fun conHuella() = pedirHuella(
             actividad = this,
@@ -464,6 +492,9 @@ private fun Aplicacion(
     alActualizar: (VersionServidor) -> Unit,
     filtroAviso: Alerta?,
     alUsarFiltroAviso: () -> Unit,
+    huellaActiva: () -> Boolean,
+    hayHuella: () -> Boolean,
+    alCambiarHuella: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit,
 ) {
     var pantalla by rememberSaveable { mutableStateOf(Pantalla.REGISTRO) }
     val avisos = remember { SnackbarHostState() }
@@ -657,6 +688,9 @@ private fun Aplicacion(
                     alCuentaGoogle = { confirmarVinculo = true },
                     actualizador = actualizador,
                     alActualizar = alActualizar,
+                    huellaActiva = huellaActiva,
+                    hayHuella = hayHuella,
+                    alCambiarHuella = alCambiarHuella,
                 )
                 }
             }

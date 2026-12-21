@@ -135,13 +135,14 @@ class RegistroViewModelTest {
         imei: String = "490154203237518",
         marca: String = "Samsung",
         cedula: String = "123",
+        nombre: String = "Ana",
         telefono: String = "300",
         consultaColombia: EstadoImei? = null,
         claveNueva: ClaveNueva? = null,
         placa: String = if (tipo == "MOTO") "ABC12D" else "",
     ) = DatosRegistro(
         tipo = tipo, marca = marca, modelo = "A14", imei = imei, metodoImei = "ESCANEADO",
-        valorAvaluo = 400_000, nombreCliente = "Ana", cedula = cedula, telefono = telefono,
+        valorAvaluo = 400_000, nombreCliente = nombre, cedula = cedula, telefono = telefono,
         monto = 250_000, fechaInicio = inicio, fechaVencimiento = vencimiento,
         consultaColombia = consultaColombia,
         claveNueva = claveNueva,
@@ -387,6 +388,38 @@ class RegistroViewModelTest {
     @Test
     fun `rechaza marca vacia`() = runBlocking {
         assertTrue(vm().guardar(datos(marca = " ")) is ResultadoGuardado.Error)
+    }
+
+    @Test
+    fun `se guarda sin cedula`() = runBlocking {
+        val resultado = vm().guardar(datos(tipo = "MOTO", imei = "", cedula = ""))
+        assertTrue(resultado !is ResultadoGuardado.Error)
+        assertEquals(1, empenos.size)
+    }
+
+    @Test
+    fun `dos clientes sin cedula quedan cada uno con su nombre`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = "", cedula = "", nombre = "Ana"))
+        vm.guardar(datos(tipo = "MOTO", imei = "", cedula = "", nombre = "Luis"))
+        assertEquals(listOf("Ana", "Luis"), clientes.map { it.nombre })
+        assertEquals(listOf(1L, 2L), empenos.map { it.clienteId })
+    }
+
+    @Test
+    fun `corregir un empeno sin cedula no crea otro cliente y le cambia el nombre`() = runBlocking {
+        vm().guardar(datos(cedula = "", nombre = "Ana"))
+        vm().guardar(datos(cedula = "", nombre = "Ana María"), editando = 1)
+        assertEquals(1, clientes.size)
+        assertEquals("Ana María", clientes[0].nombre)
+        assertEquals(1L, empenos[0].clienteId)
+    }
+
+    @Test
+    fun `una cedula en blanco no trae a nadie como cliente conocido`() = runBlocking {
+        val vm = vm()
+        vm.guardar(datos(tipo = "MOTO", imei = "", cedula = ""))
+        assertNull(vm.buscarCliente(""))
     }
 
     @Test

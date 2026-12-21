@@ -118,3 +118,18 @@ val MIGRACION_7_8 = object : Migration(7, 8) {
         MIGRACION_7_8_SQL.forEach { connection.execSQL(it) }
     }
 }
+
+/**
+ * La cédula pasa a ser opcional: varios clientes pueden quedar sin cédula. El índice deja de ser único;
+ * que una cédula escrita sea de un solo cliente lo cuida la app al guardar.
+ */
+val MIGRACION_8_9_SQL = listOf(
+    "DROP INDEX IF EXISTS `index_clientes_cedula`",
+    "CREATE INDEX IF NOT EXISTS `index_clientes_cedula` ON `clientes` (`cedula`)",
+)
+
+val MIGRACION_8_9 = object : Migration(8, 9) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        MIGRACION_8_9_SQL.forEach { connection.execSQL(it) }
+    }
+}

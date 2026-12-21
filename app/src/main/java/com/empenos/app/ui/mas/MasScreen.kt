@@ -74,6 +74,8 @@ import com.empenos.app.ui.registro.ListaHerramientas
 import com.empenos.app.ui.registro.PantallaEscaner
 import com.empenos.app.ui.tema.Campo
 import com.empenos.app.ui.tema.Iconos
+import com.empenos.app.seguridad.ajusteHuella
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.empenos.app.ui.tema.Marca
 import com.empenos.app.ui.tema.Tarjeta
 import com.empenos.app.ui.tema.TituloSeccion
@@ -92,6 +94,9 @@ fun MasScreen(
     alCuentaGoogle: () -> Unit,
     actualizador: Actualizador,
     alActualizar: (VersionServidor) -> Unit,
+    huellaActiva: () -> Boolean = { false },
+    hayHuella: () -> Boolean = { false },
+    alCambiarHuella: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit = { _, _ -> },
 ) {
     var verLogos by rememberSaveable { mutableStateOf(false) }
     val contexto = LocalContext.current
@@ -184,6 +189,8 @@ fun MasScreen(
             )
         }
 
+        TarjetaHuella(huellaActiva, hayHuella, alCambiarHuella)
+
         TarjetaAvisos()
 
         TarjetaVersion(actualizador, alActualizar)
@@ -267,6 +274,57 @@ private fun TarjetaVersion(actualizador: Actualizador, alActualizar: (VersionSer
                     Text(if (estado == EstadoActualizacion.Buscando) "Buscando…" else "Buscar actualización", color = Marca.Azul)
                 }
             }
+        }
+    }
+}
+
+/** Interruptor para entrar con la huella. Al prenderlo se pide la huella una vez para confirmar. */
+@Composable
+private fun TarjetaHuella(
+    huellaActiva: () -> Boolean,
+    hayHuella: () -> Boolean,
+    alCambiar: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit,
+) {
+    var activa by remember { mutableStateOf(huellaActiva()) }
+    var hay by remember { mutableStateOf(hayHuella()) }
+    // Al volver de los ajustes del teléfono (donde pudo guardar una huella), se revisa de nuevo.
+    LifecycleResumeEffect(Unit) {
+        hay = hayHuella()
+        activa = huellaActiva()
+        onPauseOrDispose {}
+    }
+    val ajuste = ajusteHuella(activa, hay)
+    Tarjeta {
+        TituloSeccion("Seguridad")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .toggleable(
+                    value = ajuste.prendido,
+                    enabled = ajuste.sePuedeTocar,
+                    role = Role.Switch,
+                    onValueChange = { nuevo -> alCambiar(nuevo) { activa = it } },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Iconos.Huella, contentDescription = null, tint = if (ajuste.sePuedeTocar) Marca.Azul else Marca.Suave)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Entrar con huella",
+                    color = if (ajuste.sePuedeTocar) Marca.GrisOscuro else Marca.Suave,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                )
+                Text(ajuste.detalle, color = Marca.Suave, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = ajuste.prendido,
+                onCheckedChange = null,
+                enabled = ajuste.sePuedeTocar,
+                colors = SwitchDefaults.colors(checkedTrackColor = Marca.Azul, checkedThumbColor = Marca.Blanco),
+            )
         }
     }
 }

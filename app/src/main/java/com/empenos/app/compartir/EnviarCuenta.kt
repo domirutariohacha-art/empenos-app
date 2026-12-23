@@ -25,12 +25,15 @@ fun intentCuenta(contexto: Context, documento: Uri, tipoMime: String, fotos: Lis
     intent.clipData = ClipData.newRawUri(null, documento).apply { fotos.forEach { addItem(ClipData.Item(it)) } }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
-    val whatsapp = WHATSAPP.firstOrNull { instalado(contexto, it) }
+    val whatsapp = whatsappInstalado(contexto)
         ?: return Intent.createChooser(intent, "Enviar estado de cuenta")
     intent.setPackage(whatsapp)
     numeroWhatsApp(telefono)?.let { intent.putExtra("jid", "$it@s.whatsapp.net") }
     return intent
 }
+
+/** El WhatsApp que tenga el teléfono (el normal primero, luego el Business), o null. */
+internal fun whatsappInstalado(contexto: Context): String? = WHATSAPP.firstOrNull { instalado(contexto, it) }
 
 private fun instalado(contexto: Context, paquete: String): Boolean =
     try {

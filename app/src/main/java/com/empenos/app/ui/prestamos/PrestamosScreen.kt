@@ -39,6 +39,14 @@ import com.empenos.app.ui.tema.Tarjeta
 import com.empenos.app.ui.tema.TituloSeccion
 import com.empenos.app.ui.textoVencimiento
 import java.time.LocalDate
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import com.empenos.app.ui.tema.Campo
+import com.empenos.app.ui.tema.Iconos
 
 /** Lista de préstamos activos de un lado (Me deben / Yo debo), con el total de ese lado arriba. */
 @Composable
@@ -57,6 +65,8 @@ fun PrestamosScreen(
         filas = viewModel.lista(lado)
         totalOtro = viewModel.total(if (lado == ME_DEBEN) YO_DEBO else ME_DEBEN)
     }
+    var busqueda by rememberSaveable { mutableStateOf("") }
+    val foco = LocalFocusManager.current
     val t = textosLado(lado)
     val hoy = LocalDate.now()
 
@@ -76,13 +86,14 @@ fun PrestamosScreen(
         item {
             SelectorOpciones(listOf(ME_DEBEN, YO_DEBO), lado, { lado = it }, texto = { textosLado(it).titulo })
         }
-        val lista = filas
+        val todas = filas
+        val lista = todas?.let { filtrarPrestamos(it, busqueda) }
         item {
             Tarjeta {
                 TituloSeccion(if (lado == ME_DEBEN) "Me deben en total" else "Debo en total")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    formatoPesos(lista?.sumOf { it.debe.total } ?: 0),
+                    formatoPesos(todas?.sumOf { it.debe.total } ?: 0),
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = Marca.GrisOscuro,
                 )
@@ -90,7 +101,33 @@ fun PrestamosScreen(
                 Text("$otro: ${formatoPesos(totalOtro)}", style = MaterialTheme.typography.bodyMedium, color = Marca.Suave)
             }
         }
-        if (lista != null && lista.isEmpty()) {
+        if (!todas.isNullOrEmpty()) {
+            item {
+                Campo(
+                    valor = busqueda,
+                    alCambiar = { busqueda = it.take(60) },
+                    etiqueta = "Buscar por nombre o celular",
+                    teclado = KeyboardOptions(imeAction = ImeAction.Search),
+                    acciones = KeyboardActions(onSearch = { foco.clearFocus() }),
+                    iconoInicio = { Icon(Iconos.Buscar, contentDescription = null) },
+                    iconoFinal = if (busqueda.isNotEmpty()) {
+                        { IconButton(onClick = { busqueda = "" }) { Icon(Iconos.Cerrar, contentDescription = "Borrar búsqueda") } }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        if (!todas.isNullOrEmpty() && lista.isNullOrEmpty()) {
+            item {
+                Text(
+                    "Nadie se llama así ni tiene ese celular.",
+                    color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+        }
+        if (todas != null && todas.isEmpty()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(

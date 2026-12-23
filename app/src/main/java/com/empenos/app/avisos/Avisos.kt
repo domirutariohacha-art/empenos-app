@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 /** Aviso de cada mañana con los empeños vencidos y por vencer. */
 object Avisos {
     const val EXTRA_ABRIR = "abrirFiltro"
+    private const val ABRIR_PRESTAMOS = "PRESTAMOS"
     private const val CANAL = "vencimientos"
     private const val TRABAJO = "aviso-vencimientos"
     private const val HORA = 8
@@ -76,15 +77,18 @@ object Avisos {
         if (!activo(contexto) || !tienePermiso(contexto)) return
         val hoy = LocalDate.now()
         val base = EmpenosDatabase.crear(contexto)
-        val alertas = try {
+        val zona = ZoneId.systemDefault()
+        val (alertas, prestamos) = try {
             // Los que ya están en venta no se avisan: ya se decidió qué hacer con ellos.
             base.listaDao().activos().filter { it.estado == "ACTIVO" }.map {
-                estadoAlerta(Instant.ofEpochMilli(it.vencimiento).atZone(ZoneId.systemDefault()).toLocalDate(), hoy)
+                estadoAlerta(Instant.ofEpochMilli(it.vencimiento).atZone(zona).toLocalDate(), hoy)
+            } to base.prestamoDao().activos("ME_DEBEN").map {
+                estadoAlerta(Instant.ofEpochMilli(it.fechaVencimiento).atZone(zona).toLocalDate(), hoy)
             }
         } finally {
             base.close()
         }
-        val aviso = avisoVencimientos(alertas) ?: return
+        val aviso = avisoVencimientos(alertas, prestamos) ?: return
         mostrar(contexto, aviso)
     }
 
@@ -99,11 +103,11 @@ object Avisos {
             contexto,
             0,
             Intent(contexto, MainActivity::class.java)
-                .putExtra(EXTRA_ABRIR, aviso.abrir.name)
+                .putExtra(EXTRA_ABRIR, if (aviso.abrePrestamos) ABRIR_PRESTAMOS else aviso.abrir.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val texto = "Toca para verlos y cobrar o llamar al cliente."
+        val texto = if (aviso.abrePrestamos) "Toca para ver a quién cobrarle." else "Toca para verlos y cobrar o llamar al cliente."
         // En la pantalla bloqueada no se muestran las cifras.
         val publica = NotificationCompat.Builder(contexto, CANAL)
             .setSmallIcon(R.drawable.ic_notificacion)
@@ -126,6 +130,9 @@ object Avisos {
             // Quitaron el permiso justo ahora: no hay nada que hacer.
         }
     }
+
+    /** True si la notificación pide abrir la lista de préstamos. */
+    fun abrePrestamos(intent: Intent?): Boolean = intent?.getStringExtra(EXTRA_ABRIR) == ABRIR_PRESTAMOS
 
     /** Filtro que pide la notificación al abrir la app, o null. */
     fun filtroDe(intent: Intent?): Alerta? =

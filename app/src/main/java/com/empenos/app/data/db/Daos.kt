@@ -194,6 +194,19 @@ interface PrestamoDao {
         return id
     }
 
+    @Update
+    fun actualizarMovimiento(movimiento: MovimientoPrestamoEntidad)
+
+    @Query("UPDATE prestamos SET estado = :nuevo WHERE id = :id AND estado = :antes")
+    fun cambiarEstado(id: Long, antes: String, nuevo: String): Int
+
+    /** Corrige la plata de un préstamo que solo tiene su primer movimiento: los dos cambian o ninguno. */
+    @Transaction
+    fun corregirPlata(prestamo: PrestamoEntidad, inicial: MovimientoPrestamoEntidad) {
+        actualizarMovimiento(inicial)
+        actualizar(prestamo)
+    }
+
     /** Anota los movimientos y guarda el préstamo en una sola transacción. */
     @Transaction
     fun aplicar(prestamo: PrestamoEntidad, movimientos: List<MovimientoPrestamoEntidad>) {

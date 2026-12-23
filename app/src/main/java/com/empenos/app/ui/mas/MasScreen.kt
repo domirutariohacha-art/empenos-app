@@ -77,6 +77,7 @@ import com.empenos.app.ui.registro.PantallaEscaner
 import com.empenos.app.ui.tema.Campo
 import com.empenos.app.ui.tema.Iconos
 import com.empenos.app.seguridad.ajusteHuella
+import com.empenos.app.seguridad.sirvePatron
 import com.empenos.app.sistema.TarjetaSegundoPlano
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.empenos.app.ui.tema.Marca
@@ -300,7 +301,7 @@ private fun TarjetaHuella(
         activa = huellaActiva()
         onPauseOrDispose {}
     }
-    val ajuste = ajusteHuella(activa, hay)
+    val ajuste = ajusteHuella(activa, hay, conPatron = sirvePatron())
     Tarjeta {
         TituloSeccion("Seguridad")
         Row(
@@ -319,7 +320,7 @@ private fun TarjetaHuella(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Entrar con huella",
+                    ajuste.titulo,
                     color = if (ajuste.sePuedeTocar) Marca.GrisOscuro else Marca.Suave,
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 )

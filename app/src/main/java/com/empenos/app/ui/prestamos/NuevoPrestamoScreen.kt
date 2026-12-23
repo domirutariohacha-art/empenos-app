@@ -42,6 +42,7 @@ import android.graphics.BitmapFactory
 import com.empenos.app.ui.fotos.Miniatura
 import com.empenos.app.ui.fotos.almacenFotos
 import com.empenos.app.ui.fotos.rememberTomarFotos
+import com.empenos.app.compartir.limpiarCelular
 import com.empenos.app.ui.fechaCorta
 import com.empenos.app.ui.tema.BotonPrincipal
 import com.empenos.app.ui.tema.Campo
@@ -123,7 +124,8 @@ fun NuevoPrestamoScreen(
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
             Campo(
-                celular, { celular = it.filter(Char::isDigit).take(10) }, "Celular (opcional)",
+                celular, { celular = limpiarCelular(it) }, "Celular (opcional)",
+                ayuda = "Para escribirle o llamarlo desde el préstamo",
                 teclado = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
         }
@@ -147,6 +149,7 @@ fun NuevoPrestamoScreen(
                     modifier = Modifier.weight(1f), prefijo = "%",
                     teclado = KeyboardOptions(keyboardType = KeyboardType.Number),
                     ayuda = "Puede ser 0",
+                    error = errorTasa(tasa),
                 )
                 Campo(
                     plazo, { plazo = it.filter(Char::isDigit).take(3) }, "Plazo (días)",
@@ -192,7 +195,7 @@ fun NuevoPrestamoScreen(
             textoCargando = "Guardando…",
             alPulsar = guardar@{
                 // Dos toques seguidos no guardan dos veces: el botón tarda un instante en verse apagado.
-                if (guardando) return@guardar
+                if (guardando || errorTasa(tasa) != null) return@guardar
                 val datos = DatosPrestamo(
                     lado = lado, nombre = nombre, celular = celular, monto = monto.toLongOrNull() ?: 0,
                     tasa = tasa.toIntOrNull()?.coerceIn(0, 100) ?: 0, plazoDias = plazoDias, inicio = inicio,
@@ -223,7 +226,11 @@ fun NuevoPrestamoScreen(
                     val guardada = withContext(Dispatchers.IO) {
                         guardarFirma(trazos, ancho, alto, almacen.archivo(nombreArchivo))
                     }
-                    if (guardada != null) firma = nombreArchivo
+                    if (guardada != null) {
+                        // La firma anterior todavía no se guardó en ningún préstamo: se borra para no dejar basura.
+                        firma?.let { vieja -> withContext(Dispatchers.IO) { almacen.archivo(vieja).delete() } }
+                        firma = nombreArchivo
+                    }
                 }
             },
             alCancelar = { firmando = false },
@@ -231,24 +238,29 @@ fun NuevoPrestamoScreen(
     }
 
     if (eligiendoFecha) {
-        val estado = rememberDatePickerState(
-            initialSelectedDateMillis = inicio.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { eligiendoFecha = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    estado.selectedDateMillis?.let {
-                        val elegida = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                        // No se anota un préstamo con fecha futura.
-                        dia = minOf(elegida, LocalDate.now()).toEpochDay()
-                    }
-                    eligiendoFecha = false
-                }) { Text("Listo", color = Marca.Azul) }
-            },
-            dismissButton = { TextButton(onClick = { eligiendoFecha = false }) { Text("Cancelar", color = Marca.Azul) } },
-        ) { DatePicker(estado) }
+        ElegirFecha(inicio, alElegir = { dia = it.toEpochDay() }, alCerrar = { eligiendoFecha = false })
     }
+}
+
+/** Calendario para elegir el día del préstamo. No deja fechas después de hoy. */
+@Composable
+internal fun ElegirFecha(actual: LocalDate, alElegir: (LocalDate) -> Unit, alCerrar: () -> Unit) {
+    val estado = rememberDatePickerState(
+        initialSelectedDateMillis = actual.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+    )
+    DatePickerDialog(
+        onDismissRequest = alCerrar,
+        confirmButton = {
+            TextButton(onClick = {
+                estado.selectedDateMillis?.let {
+                    val elegida = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                    alElegir(minOf(elegida, LocalDate.now()))
+                }
+                alCerrar()
+            }) { Text("Listo", color = Marca.Azul) }
+        },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar", color = Marca.Azul) } },
+    ) { DatePicker(estado) }
 }
 
 /** Archivo de la firma o de la foto dentro de la carpeta de fotos. */

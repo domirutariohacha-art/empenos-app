@@ -45,4 +45,28 @@ class AvisoVencimientosTest {
         assertEquals(Duration.ofHours(23), esperaHastaLas(8, LocalDateTime.of(2026, 12, 15, 9, 0)))
         assertEquals(Duration.ofHours(24), esperaHastaLas(8, LocalDateTime.of(2026, 12, 15, 8, 0)))
     }
+
+    @Test
+    fun `solo prestamos avisa y abre prestamos`() {
+        assertEquals(
+            AvisoVencimientos("1 préstamo vencido · 2 por vencer", Alerta.VENCIDO, abrePrestamos = true),
+            avisoVencimientos(alertas(0, 0), prestamos = alertas(1, 2)),
+        )
+        assertEquals(
+            AvisoVencimientos("3 préstamos vencen esta semana", Alerta.PROXIMO_VENCIMIENTO, abrePrestamos = true),
+            avisoVencimientos(emptyList(), prestamos = alertas(0, 3)),
+        )
+    }
+
+    @Test
+    fun `empenos y prestamos juntos suman los prestamos al final`() {
+        assertEquals(
+            AvisoVencimientos("1 empeño vencido · 2 préstamos para cobrar", Alerta.VENCIDO),
+            avisoVencimientos(alertas(1, 0), prestamos = alertas(1, 1)),
+        )
+        assertEquals(
+            AvisoVencimientos("1 empeño vence esta semana · 1 préstamo para cobrar", Alerta.PROXIMO_VENCIMIENTO),
+            avisoVencimientos(alertas(0, 1), prestamos = alertas(0, 1)),
+        )
+    }
 }

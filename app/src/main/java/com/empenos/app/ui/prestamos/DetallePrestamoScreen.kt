@@ -1,5 +1,17 @@
 package com.empenos.app.ui.prestamos
 
+import com.empenos.app.compartir.limpiarCelular
+import com.empenos.app.compartir.intentLlamar
+import com.empenos.app.compartir.intentEscribir
+import com.empenos.app.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
+import android.content.Intent
+import android.content.Context
+import android.content.ActivityNotFoundException
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -68,7 +80,7 @@ import java.time.ZoneId
 
 private val Redondeo = RoundedCornerShape(5.dp)
 
-private enum class Accion { PAGAR, RENOVAR, ABONAR, PRESTAR_MAS, CORREGIR }
+private enum class Accion { PAGAR, RENOVAR, ABONAR, PRESTAR_MAS, CORREGIR, ANULAR }
 
 @Composable
 fun DetallePrestamoScreen(
@@ -77,6 +89,7 @@ fun DetallePrestamoScreen(
     alVolver: () -> Unit,
     alTerminar: (String) -> Unit,
     alAvisar: (String) -> Unit,
+    alAnular: (id: Long) -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val alcance = rememberCoroutineScope()
@@ -85,6 +98,9 @@ fun DetallePrestamoScreen(
     var accion by remember { mutableStateOf<Accion?>(null) }
     var trabajando by remember { mutableStateOf(false) }
     var enviando by remember { mutableStateOf(false) }
+    // Día del pago: hoy, o uno de antes para anotar una deuda vieja con sus abonos.
+    var fechaPago by remember { mutableStateOf(LocalDate.now()) }
+    var eligiendoFechaPago by remember { mutableStateOf(false) }
 
     LaunchedEffect(prestamoId, recargar) {
         val cargado = viewModel.cargar(prestamoId)
@@ -177,7 +193,21 @@ fun DetallePrestamoScreen(
             TituloSeccion("Datos")
             Spacer(Modifier.height(8.dp))
             Dato("Prestado", "${formatoPesos(p.monto)} el ${fechaCorta(p.fechaInicio.aFecha())}")
-            if (p.celular.isNotBlank()) Dato("Celular", p.celular)
+            if (p.celular.isNotBlank()) {
+                Dato("Celular", p.celular)
+                Spacer(Modifier.height(8.dp))
+                BotonesContacto(
+                    alEscribir = {
+                        val mensaje = mensajePrestamo(p.lado, p.nombre, if (activo) d.debe.total else 0, d.vence, LocalDate.now())
+                        val intent = intentEscribir(contexto, p.celular, mensaje)
+                        if (intent == null) alAvisar("El celular debe tener 10 números. Cámbialo en Corregir datos")
+                        else if (!abrir(contexto, intent)) alAvisar("Este teléfono no tiene con qué escribirle")
+                    },
+                    alLlamar = { if (!abrir(contexto, intentLlamar(p.celular))) alAvisar("Este teléfono no puede llamar") },
+                )
+            } else if (activo) {
+                TextButton(onClick = { accion = Accion.CORREGIR }) { Text("Agregar celular para escribirle", color = Marca.Azul) }
+            }
             p.nota?.let { Dato("Nota", it) }
             foto?.takeIf { it.exists() }?.let {
                 Spacer(Modifier.height(8.dp))
@@ -195,7 +225,10 @@ fun DetallePrestamoScreen(
                 }
             }
         }
-        if (activo) TextButton(onClick = { accion = Accion.CORREGIR }) { Text("Corregir datos", color = Marca.Azul) }
+        if (activo) {
+            TextButton(onClick = { accion = Accion.CORREGIR }) { Text("Corregir datos", color = Marca.Azul) }
+            TextButton(onClick = { accion = Accion.ANULAR }) { Text("Anular préstamo", color = Marca.ErrorTexto) }
+        }
         Spacer(Modifier.height(8.dp))
     }
 
@@ -203,40 +236,77 @@ fun DetallePrestamoScreen(
         DialogoEnviarPrestamo(d, viewModel.estado(d), foto, firma, alCerrar = { enviando = false }, alAvisar = alAvisar)
     }
 
+    // Cada vez que se abre un pago, empieza en hoy.
+    LaunchedEffect(accion) { fechaPago = LocalDate.now() }
+    val enFecha = viewModel.debeEl(d, fechaPago)
+    val esHoy = fechaPago == LocalDate.now()
+    val campoFecha: @Composable () -> Unit = {
+        Campo(
+            fechaCorta(fechaPago), {}, "Fecha del pago", soloLectura = true,
+            iconoFinal = { TextButton(onClick = { eligiendoFechaPago = true }) { Text("Cambiar", color = Marca.Azul) } },
+            ayuda = if (esHoy) "Si fue otro día, cámbiala" else null,
+        )
+    }
+    if (eligiendoFechaPago) {
+        val primero = viewModel.primerDiaParaPagar(d)
+        ElegirFecha(fechaPago, alElegir = { fechaPago = maxOf(it, primero) }, alCerrar = { eligiendoFechaPago = false })
+    }
+    val diaPago = if (esHoy) null else fechaPago
+
     when (accion) {
         Accion.PAGAR -> Confirmar(
             "Pagar y cerrar",
-            "Se paga ${formatoPesos(d.debe.total)}: intereses ${formatoPesos(d.debe.interes)} + capital " +
-                "${formatoPesos(d.debe.capital)}. El préstamo queda pagado y sale de la lista.",
-            "Pagar ${formatoPesos(d.debe.total)}", trabajando, { accion = null },
-        ) { ejecutar(cierra = true) { viewModel.pagarTodo(p.id, d.debe.total) } }
+            "Se paga ${formatoPesos(enFecha.total)}: intereses ${formatoPesos(enFecha.interes)} + capital " +
+                "${formatoPesos(enFecha.capital)}. El préstamo queda pagado y sale de la lista.",
+            "Pagar ${formatoPesos(enFecha.total)}", trabajando, { accion = null }, campoFecha,
+        ) { ejecutar(cierra = true) { viewModel.pagarTodo(p.id, enFecha.total, diaPago) } }
         Accion.RENOVAR -> Confirmar(
             "Renovar",
-            "Se pagan ${formatoPesos(d.debe.interes)} de intereses. Sigue el capital de ${formatoPesos(d.debe.capital)} " +
-                "y vence de nuevo el ${fechaCorta(LocalDate.now().plusDays(p.plazoDias.toLong()))}.",
-            "Pagar ${formatoPesos(d.debe.interes)}", trabajando, { accion = null },
-        ) { ejecutar { viewModel.renovar(p.id, d.debe.interes) } }
+            "Se pagan ${formatoPesos(enFecha.interes)} de intereses. Sigue el capital de ${formatoPesos(enFecha.capital)} " +
+                "y vence de nuevo el ${fechaCorta(fechaPago.plusDays(p.plazoDias.toLong()))}.",
+            "Pagar ${formatoPesos(enFecha.interes)}", trabajando, { accion = null }, campoFecha,
+        ) { ejecutar { viewModel.renovar(p.id, enFecha.interes, diaPago) } }
         Accion.ABONAR -> DialogoMonto(
             titulo = "Abonar",
-            explicacion = "Primero se pagan los intereses (${formatoPesos(d.debe.interes)}) y lo demás baja el capital " +
-                "(${formatoPesos(d.debe.capital)}).",
+            explicacion = "Primero se pagan los intereses (${formatoPesos(enFecha.interes)}) y lo demás baja el capital " +
+                "(${formatoPesos(enFecha.capital)}).",
             etiqueta = "Abono al capital",
-            error = { if (it >= d.debe.capital) "Eso es todo lo que debe: usa Pagar y cerrar" else null },
-            boton = { "Pagar ${formatoPesos(d.debe.interes + it)}" },
+            error = { if (it >= enFecha.capital) "Eso es todo lo que debe: usa Pagar y cerrar" else null },
+            boton = { "Pagar ${formatoPesos(enFecha.interes + it)}" },
             trabajando = trabajando,
             alCancelar = { accion = null },
-        ) { abono -> ejecutar { viewModel.abonar(p.id, abono, d.debe.interes) } }
+            extra = campoFecha,
+        ) { abono -> ejecutar { viewModel.abonar(p.id, abono, enFecha.interes, diaPago) } }
         Accion.PRESTAR_MAS -> DialogoMonto(
             titulo = t.masPrestado,
-            explicacion = "La plata nueva se suma al capital y cobra interés desde hoy.",
+            explicacion = "La plata nueva se suma al capital y cobra interés desde ese día.",
             etiqueta = "Cuánto más",
             error = { null },
             boton = { "Sumar ${formatoPesos(it)}" },
             trabajando = trabajando,
             alCancelar = { accion = null },
-        ) { valor -> ejecutar { viewModel.prestarMas(p.id, valor) } }
-        Accion.CORREGIR -> DialogoCorregir(d, trabajando, { accion = null }) { nombre, celular, nota ->
-            ejecutar { viewModel.corregir(p.id, nombre, celular, nota, p.foto, p.firma) }
+            extra = campoFecha,
+        ) { valor -> ejecutar { viewModel.prestarMas(p.id, valor, diaPago) } }
+        Accion.CORREGIR -> DialogoCorregir(d, trabajando, { accion = null }) { nombre, celular, nota, plata ->
+            ejecutar { viewModel.corregir(p.id, nombre, celular, nota, p.foto, p.firma, plata) }
+        }
+        Accion.ANULAR -> Confirmar(
+            "Anular préstamo",
+            "Sale de la lista y de los totales. Los pagos quedan anotados. Justo después puedes tocar Deshacer.",
+            "Anular", trabajando, { accion = null },
+        ) {
+            if (!trabajando) {
+                trabajando = true
+                alcance.launch {
+                    val r = viewModel.anular(p.id)
+                    trabajando = false
+                    accion = null
+                    when (r) {
+                        is ResultadoCobro.Hecho -> alAnular(p.id)
+                        is ResultadoCobro.Error -> { alAvisar(r.motivo); recargar++ }
+                    }
+                }
+            }
         }
         null -> Unit
     }
@@ -285,6 +355,28 @@ private fun BotonAzul(texto: String, modifier: Modifier = Modifier, alPulsar: ()
     ) { Text(texto, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp)) }
 }
 
+private fun abrir(contexto: Context, intent: Intent): Boolean =
+    try {
+        contexto.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+
+@Composable
+private fun BotonesContacto(alEscribir: () -> Unit, alLlamar: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(alEscribir, Modifier.weight(1f).height(48.dp), shape = Redondeo, border = BorderStroke(1.dp, Marca.Azul)) {
+            Image(painterResource(R.drawable.ic_whatsapp), contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Escribirle", color = Marca.Azul, maxLines = 1)
+        }
+        OutlinedButton(alLlamar, Modifier.weight(1f).height(48.dp), shape = Redondeo, border = BorderStroke(1.dp, Marca.Azul)) {
+            Text("Llamar", color = Marca.Azul, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun Dato(etiqueta: String, valor: String) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -300,6 +392,7 @@ private fun Confirmar(
     boton: String,
     trabajando: Boolean,
     alCancelar: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
     alConfirmar: () -> Unit,
 ) {
     AlertDialog(
@@ -307,7 +400,12 @@ private fun Confirmar(
         containerColor = Marca.Blanco,
         shape = Redondeo,
         title = { Text(titulo, color = Marca.GrisOscuro) },
-        text = { Text(texto, color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(texto, color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge)
+                extra?.invoke()
+            }
+        },
         confirmButton = {
             TextButton(onClick = alConfirmar, enabled = !trabajando) {
                 Text(if (trabajando) "Guardando…" else boton, color = Marca.Azul)
@@ -326,6 +424,7 @@ private fun DialogoMonto(
     boton: (Long) -> String,
     trabajando: Boolean,
     alCancelar: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
     alConfirmar: (Long) -> Unit,
 ) {
     var texto by remember { mutableStateOf("") }
@@ -345,6 +444,7 @@ private fun DialogoMonto(
                     teclado = KeyboardOptions(keyboardType = KeyboardType.Number),
                     error = problema,
                 )
+                extra?.invoke()
             }
         },
         confirmButton = {
@@ -361,36 +461,83 @@ private fun DialogoCorregir(
     d: DetallePrestamo,
     trabajando: Boolean,
     alCancelar: () -> Unit,
-    alGuardar: (String, String, String?) -> Unit,
+    alGuardar: (String, String, String?, PlataCorregida?) -> Unit,
 ) {
-    var nombre by remember { mutableStateOf(d.prestamo.nombre) }
-    var celular by remember { mutableStateOf(d.prestamo.celular) }
-    var nota by remember { mutableStateOf(d.prestamo.nota.orEmpty()) }
+    val p = d.prestamo
+    val sePuede = puedeCorregirPlata(d)
+    var nombre by remember { mutableStateOf(p.nombre) }
+    var celular by remember { mutableStateOf(p.celular) }
+    var nota by remember { mutableStateOf(p.nota.orEmpty()) }
+    var monto by remember { mutableStateOf(p.monto.toString()) }
+    var inicio by remember { mutableStateOf(p.fechaInicio.aFecha()) }
+    var tasa by remember { mutableStateOf(p.tasa.toString()) }
+    var plazo by remember { mutableStateOf(p.plazoDias.toString()) }
+    var eligiendoFecha by remember { mutableStateOf(false) }
+    val valor = monto.toLongOrNull() ?: 0
+    val plazoDias = plazo.toIntOrNull() ?: 0
+    val errorDeTasa = errorTasa(tasa)
+    val plataBien = !sePuede || (valor > 0 && errorDeTasa == null && tasa.isNotEmpty() && plazoDias in 1..365)
     AlertDialog(
         onDismissRequest = { if (!trabajando) alCancelar() },
         containerColor = Marca.Blanco,
         shape = Redondeo,
         title = { Text("Corregir datos", color = Marca.GrisOscuro) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Campo(
                     nombre, { nombre = it.take(80) }, "Nombre y apellido",
                     error = if (nombre.isBlank()) "Escribe el nombre" else null,
                     teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Campo(
-                    celular, { celular = it.filter(Char::isDigit).take(10) }, "Celular (opcional)",
+                    celular, { celular = limpiarCelular(it) }, "Celular (opcional)",
                     teclado = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 )
                 Campo(nota, { nota = it.take(200) }, "Nota (opcional)")
-                Text("La plata no se cambia aquí: se mueve con los botones de pago.", color = Marca.Suave, style = MaterialTheme.typography.bodySmall)
+                if (sePuede) {
+                    Campo(
+                        monto, { monto = it.filter(Char::isDigit).take(12) }, "Monto",
+                        prefijo = "$", transformacion = MilesConPuntos,
+                        teclado = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        error = if (valor <= 0) "Escribe el monto" else null,
+                    )
+                    Campo(
+                        fechaCorta(inicio), {}, "Fecha del préstamo", soloLectura = true,
+                        iconoFinal = { TextButton(onClick = { eligiendoFecha = true }) { Text("Cambiar", color = Marca.Azul) } },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Campo(
+                            tasa, { tasa = it.filter(Char::isDigit).take(3) }, "Interés mensual",
+                            modifier = Modifier.weight(1f), prefijo = "%",
+                            teclado = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            error = errorDeTasa,
+                        )
+                        Campo(
+                            plazo, { plazo = it.filter(Char::isDigit).take(3) }, "Plazo (días)",
+                            modifier = Modifier.weight(1f),
+                            teclado = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    }
+                } else {
+                    Text(
+                        "Ya tiene pagos: la plata no se cambia, anúlalo y anótalo de nuevo.",
+                        color = Marca.Suave, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { alGuardar(nombre, celular, nota) }, enabled = !trabajando && nombre.isNotBlank()) {
+            TextButton(
+                onClick = {
+                    val plata = if (sePuede) PlataCorregida(valor, inicio, tasa.toIntOrNull() ?: 0, plazoDias) else null
+                    alGuardar(nombre, celular, nota, plata)
+                },
+                enabled = !trabajando && nombre.isNotBlank() && plataBien,
+            ) {
                 Text(if (trabajando) "Guardando…" else "Guardar", color = Marca.Azul)
             }
         },
         dismissButton = { TextButton(onClick = alCancelar, enabled = !trabajando) { Text("Cancelar", color = Marca.Azul) } },
     )
+    if (eligiendoFecha) ElegirFecha(inicio, alElegir = { inicio = it }, alCerrar = { eligiendoFecha = false })
 }

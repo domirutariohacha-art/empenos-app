@@ -1,5 +1,6 @@
 package com.empenos.app.ui.acceso
 
+import com.empenos.app.seguridad.sirvePatron
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,7 +153,7 @@ fun EntrarScreen(
             ) {
                 Icon(Iconos.Huella, contentDescription = null, tint = Marca.Azul)
                 Spacer(Modifier.width(8.dp))
-                Text("Entrar con huella", color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
+                Text(if (sirvePatron()) "Entrar con huella o patrón" else "Entrar con huella", color = Marca.Azul, style = MaterialTheme.typography.labelLarge)
             }
         }
         TextButton(
@@ -323,8 +324,13 @@ fun OfrecerHuellaDialogo(alActivar: () -> Unit, alNoAhora: () -> Unit) {
     AlertDialog(
         onDismissRequest = alNoAhora,
         icon = { Icon(Iconos.Huella, contentDescription = null, tint = Marca.Azul) },
-        title = { Text("¿Activar la huella?") },
-        text = { Text("Entra más rápido con tu huella. La contraseña sigue sirviendo.") },
+        title = { Text(if (sirvePatron()) "¿Entrar con huella o patrón?" else "¿Activar la huella?") },
+        text = {
+            Text(
+                if (sirvePatron()) "Entra más rápido con tu huella o el patrón del teléfono. La contraseña sigue sirviendo."
+                else "Entra más rápido con tu huella. La contraseña sigue sirviendo.",
+            )
+        },
         confirmButton = { TextButton(onClick = alActivar) { Text("Activar", color = Marca.Azul) } },
         dismissButton = { TextButton(onClick = alNoAhora) { Text("Ahora no", color = Marca.Azul) } },
         containerColor = Marca.Blanco,

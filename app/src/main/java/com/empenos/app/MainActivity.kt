@@ -173,11 +173,13 @@ class MainActivity : FragmentActivity() {
     private var acceso: EstadoAcceso? = null
     // Filtro que pide la notificación de vencimientos al tocarla (vencidos o por vencer).
     private var filtroAviso by mutableStateOf<Alerta?>(null)
+    // La notificación pide abrir la lista de préstamos (solo había préstamos para cobrar).
+    private var avisoPrestamos by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        Avisos.filtroDe(intent)?.let { filtroAviso = it }
+        if (Avisos.abrePrestamos(intent)) avisoPrestamos = true else Avisos.filtroDe(intent)?.let { filtroAviso = it }
     }
 
     // Girar la pantalla también pasa por onStop: eso no cuenta como irse al fondo.
@@ -203,7 +205,10 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (savedInstanceState == null) filtroAviso = Avisos.filtroDe(intent)
+        if (savedInstanceState == null) {
+            filtroAviso = Avisos.filtroDe(intent)
+            avisoPrestamos = Avisos.abrePrestamos(intent)
+        }
         Avisos.programar(applicationContext)
         Copias.programar(applicationContext)
         LogosPropios.iniciar(applicationContext, ClienteLogos(AppConfig.SERVER_BASE_URL, AppConfig.SERVER_CLAVE))
@@ -292,6 +297,8 @@ class MainActivity : FragmentActivity() {
                             alActualizar = actualizar,
                             filtroAviso = filtroAviso,
                             alUsarFiltroAviso = { filtroAviso = null },
+                            avisoPrestamos = avisoPrestamos,
+                            alUsarAvisoPrestamos = { avisoPrestamos = false },
                             confirmarConHuella = { titulo, alOk, alUsarClave ->
                                 // Con huella activa se pide la huella; si se cancela o falla, la contraseña.
                                 if (cuenta.huellaActiva && puedeUsarHuella(this)) {
@@ -424,7 +431,7 @@ class MainActivity : FragmentActivity() {
                 alEntrar = { cuenta.huellaActiva = true; cuenta.huellaOfrecida = true; listo(true) },
                 alFallar = { listo(cuenta.huellaActiva) },
                 alInvalidarse = { if (reintento) listo(false) else pedir(reintento = true) },
-                titulo = "Activar la huella",
+                titulo = if (com.empenos.app.seguridad.sirvePatron()) "Activar huella o patrón" else "Activar la huella",
                 alCancelar = { listo(cuenta.huellaActiva) },
             )
         }
@@ -634,6 +641,8 @@ private fun Aplicacion(
     alActualizar: (VersionServidor) -> Unit,
     filtroAviso: Alerta?,
     alUsarFiltroAviso: () -> Unit,
+    avisoPrestamos: Boolean,
+    alUsarAvisoPrestamos: () -> Unit,
     huellaActiva: () -> Boolean,
     hayHuella: () -> Boolean,
     alCambiarHuella: (prender: Boolean, listo: (Boolean) -> Unit) -> Unit,
@@ -680,6 +689,14 @@ private fun Aplicacion(
         seccion = nueva
         pantalla = if (nueva == Seccion.PRESTAMOS) Pantalla.LISTA else Pantalla.REGISTRO
     }
+    // Si el aviso era solo de préstamos, se abre la lista de préstamos.
+    LaunchedEffect(avisoPrestamos) {
+        if (avisoPrestamos) {
+            if (seccion != Seccion.PRESTAMOS) cambiarSeccion(Seccion.PRESTAMOS)
+            if (pantalla != Pantalla.LISTA) cambiar(Pantalla.LISTA)
+            alUsarAvisoPrestamos()
+        }
+    }
     // Al tocar la notificación de vencimientos se abre la lista de empeños con ese filtro.
     LaunchedEffect(filtroAviso) {
         if (filtroAviso != null) {
@@ -703,6 +720,9 @@ private fun Aplicacion(
             salirPendiente = false
         }
     }
+
+    // En Préstamos, atrás vuelve a Empeños antes de ofrecer salir.
+    BackHandler(enabled = historial.isEmpty() && seccion == Seccion.PRESTAMOS) { cambiarSeccion(Seccion.EMPENOS) }
 
     // Va después de los otros: mientras se corrige, atrás vuelve a la lista sin guardar.
     BackHandler(enabled = editando == null && viendo != null) { viendo = null }
@@ -822,6 +842,22 @@ private fun Aplicacion(
                     alVolver = { viendoPrestamo = null; versionLista++ },
                     alTerminar = { mensaje -> viendoPrestamo = null; versionLista++; avisar(mensaje) },
                     alAvisar = ::avisar,
+                    alAnular = { id ->
+                        viendoPrestamo = null
+                        versionLista++
+                        alcance.launch {
+                            avisos.currentSnackbarData?.dismiss()
+                            val respuesta = avisos.showSnackbar(
+                                message = "Préstamo anulado",
+                                actionLabel = "Deshacer",
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (respuesta == SnackbarResult.ActionPerformed) {
+                                prestamos.deshacerAnular(id)
+                                versionLista++
+                            }
+                        }
+                    },
                 )
             } else if (seccion == Seccion.PRESTAMOS && pantalla != Pantalla.MAS) estados.SaveableStateProvider("PRESTAMOS-${pantalla.name}") {
                 if (pantalla == Pantalla.REGISTRO) {

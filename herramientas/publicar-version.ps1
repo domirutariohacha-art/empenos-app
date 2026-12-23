@@ -54,6 +54,8 @@ try {
     $textoVersion = Get-Content $archivoVersion -Raw
     $anterior = [int]([regex]::Match($textoVersion, "versionCode=(\d+)").Groups[1].Value)
     $nueva = $anterior + 1
+    # 9 es "1.9", 10 es "2.0", 11 es "2.1"... El mismo cálculo está en app\build.gradle.kts.
+    $nombreVersion = "$(1 + [math]::Floor($nueva / 10)).$($nueva % 10)"
     Set-Content -Encoding ascii -NoNewline -Path $archivoVersion -Value ($textoVersion -replace "versionCode=\d+", "versionCode=$nueva")
     Write-Host "Versión $anterior -> $nueva"
 
@@ -80,7 +82,7 @@ try {
     if (-not $Notas) { $Notas = (git log -1 --format=%s) -replace "^(feat|fix|chore|refactor):\s*", "" }
     $json = [ordered]@{
         versionCode = $nueva
-        versionName = "1.$nueva"
+        versionName = $nombreVersion
         archivo = $nombre
         sha256 = $sha
         tamano = $tamano
@@ -103,7 +105,7 @@ try {
 
     $publicado = $true
     Write-Host ""
-    Write-Host "Listo: versión 1.$nueva publicada. Los teléfonos la verán al abrir la app."
+    Write-Host "Listo: versión $nombreVersion publicada. Los teléfonos la verán al abrir la app."
     Write-Host "Recuerda hacer commit de app\version.properties."
 } finally {
     Remove-Item -Force -ErrorAction SilentlyContinue $cabeceras, $cuerpoJson

@@ -26,7 +26,8 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = numeroVersion
-        versionName = "1.$numeroVersion"
+        // 9 es "1.9", 10 es "2.0", 11 es "2.1"... El mismo cálculo está en publicar-version.ps1.
+        versionName = "${1 + numeroVersion / 10}.${numeroVersion % 10}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${propiedadLocal("supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CLAVE", "\"${propiedadLocal("supabase.publishableKey")}\"")

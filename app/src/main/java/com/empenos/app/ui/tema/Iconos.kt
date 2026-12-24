@@ -76,6 +76,9 @@ object Iconos {
         "M3 3l18 18",
     )
 
+    /** Persona con un más: escoger a alguien de los contactos. */
+    val Contacto = linea("contacto", "M14 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", "M6 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1", "M5 6v6M2 9h6")
+
     // Para los artículos cuya marca no tiene logo.
     val Celular = linea("celular", "M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z", "M11 18.5h2")
     val Moto = linea(

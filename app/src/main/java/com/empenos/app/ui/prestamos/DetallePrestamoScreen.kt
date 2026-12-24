@@ -1,6 +1,6 @@
 package com.empenos.app.ui.prestamos
 
-import com.empenos.app.compartir.limpiarCelular
+import com.empenos.app.ui.CampoCelular
 import com.empenos.app.compartir.intentLlamar
 import com.empenos.app.compartir.intentEscribir
 import com.empenos.app.R
@@ -489,9 +489,9 @@ private fun DialogoCorregir(
                     error = if (nombre.isBlank()) "Escribe el nombre" else null,
                     teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
-                Campo(
-                    celular, { celular = limpiarCelular(it) }, "Celular (opcional)",
-                    teclado = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                CampoCelular(
+                    celular, { celular = it },
+                    nombre = nombre, alCambiarNombre = { nombre = it },
                 )
                 Campo(nota, { nota = it.take(200) }, "Nota (opcional)")
                 if (sePuede) {

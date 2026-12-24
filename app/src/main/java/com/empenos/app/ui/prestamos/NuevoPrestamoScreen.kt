@@ -42,7 +42,7 @@ import android.graphics.BitmapFactory
 import com.empenos.app.ui.fotos.Miniatura
 import com.empenos.app.ui.fotos.almacenFotos
 import com.empenos.app.ui.fotos.rememberTomarFotos
-import com.empenos.app.compartir.limpiarCelular
+import com.empenos.app.ui.CampoCelular
 import com.empenos.app.ui.fechaCorta
 import com.empenos.app.ui.tema.BotonPrincipal
 import com.empenos.app.ui.tema.Campo
@@ -123,10 +123,10 @@ fun NuevoPrestamoScreen(
                 error = if (CampoPrestamo.NOMBRE in faltan && nombre.isBlank()) "Escribe el nombre" else null,
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             )
-            Campo(
-                celular, { celular = limpiarCelular(it) }, "Celular (opcional)",
+            CampoCelular(
+                celular, { celular = it },
+                nombre = nombre, alCambiarNombre = { nombre = it },
                 ayuda = "Para escribirle o llamarlo desde el préstamo",
-                teclado = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
         }
 

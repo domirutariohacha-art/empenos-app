@@ -89,6 +89,7 @@ import com.empenos.app.ui.formatoPesos
 import com.empenos.app.ui.nombreTipo
 import com.empenos.app.ui.tema.BotonPrincipal
 import com.empenos.app.ui.tema.Campo
+import com.empenos.app.ui.CampoCelular
 import com.empenos.app.ui.tema.Iconos
 import com.empenos.app.ui.tema.Marca
 import com.empenos.app.ui.tema.MilesConPuntos
@@ -680,9 +681,10 @@ fun RegistroScreen(
                 modifier = Modifier.bringIntoViewRequester(irA.getValue(CampoRegistro.NOMBRE)),
                 teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
-            Campo(
-                telefono, { telefono = it.filter(Char::isDigit).take(10) }, "Celular (opcional)",
-                teclado = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+            CampoCelular(
+                telefono, { telefono = it },
+                nombre = nombre, alCambiarNombre = { nombre = it },
+                accionTeclado = ImeAction.Next,
             )
         }
 

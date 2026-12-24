@@ -11,10 +11,15 @@
     <!-- Para pedir que el teléfono no cierre la app para ahorrar batería. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Para mandar el estado de cuenta directo a WhatsApp, si está instalado. -->
+    <!-- Otras apps que hay que poder ver: WhatsApp, para mandar el estado de cuenta directo. -->
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <!-- Para saber cuál es la app de contactos y abrirla directo. -->
+        <intent>
+            <action android:name="android.intent.action.PICK" />
+            <data android:scheme="content" android:mimeType="vnd.android.cursor.dir/phone_v2" />
+        </intent>
     </queries>
 
     <application

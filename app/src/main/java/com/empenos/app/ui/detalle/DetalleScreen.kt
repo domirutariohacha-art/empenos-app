@@ -1,5 +1,6 @@
 package com.empenos.app.ui.detalle
 
+import com.empenos.app.avisos.SonidoIngreso
 import com.empenos.app.compartir.BotonEnviarCuenta
 import com.empenos.app.compartir.DialogoEnviarCuenta
 import com.empenos.app.domain.ConsultaRunt
@@ -121,9 +122,12 @@ fun DetalleScreen(
             trabajando = false
             confirmando = null
             when (resultado) {
-                is ResultadoCobro.Hecho -> if (cierra) alTerminar(resultado.mensaje) else {
-                    alAvisar(resultado.mensaje)
-                    recargar++
+                is ResultadoCobro.Hecho -> {
+                    if (resultado.entroPlata) SonidoIngreso.sonar(contexto)
+                    if (cierra) alTerminar(resultado.mensaje) else {
+                        alAvisar(resultado.mensaje)
+                        recargar++
+                    }
                 }
                 is ResultadoCobro.Error -> {
                     alAvisar(resultado.motivo)

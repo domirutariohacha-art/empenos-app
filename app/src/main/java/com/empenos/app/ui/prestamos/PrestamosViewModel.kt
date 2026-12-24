@@ -136,7 +136,7 @@ class PrestamosViewModel(
     suspend fun renovar(id: Long, esperado: Long, fecha: LocalDate? = null): ResultadoCobro = cobrar(id, fecha) { p, debe, momento ->
         if (debe.interes != esperado) return@cobrar cambio()
         dao.aplicar(nuevoPeriodo(p, momento), listOfNotNull(movimiento(id, MOV_INTERES, debe.interes, momento)))
-        ResultadoCobro.Hecho("Renovado: pagó ${formatoPesos(debe.interes)} de intereses")
+        ResultadoCobro.Hecho("Renovado: pagó ${formatoPesos(debe.interes)} de intereses", entroPlata = p.lado == ME_DEBEN && debe.interes > 0)
     }
 
     suspend fun abonar(id: Long, abono: Long, esperado: Long, fecha: LocalDate? = null): ResultadoCobro = cobrar(id, fecha) { p, debe, momento ->
@@ -147,7 +147,7 @@ class PrestamosViewModel(
             nuevoPeriodo(p, momento),
             listOfNotNull(movimiento(id, MOV_INTERES, debe.interes, momento), movimiento(id, MOV_ABONO, abono, momento)),
         )
-        ResultadoCobro.Hecho("Abonó ${formatoPesos(abono)}: ahora debe ${formatoPesos(debe.capital - abono)} de capital")
+        ResultadoCobro.Hecho("Abonó ${formatoPesos(abono)}: ahora debe ${formatoPesos(debe.capital - abono)} de capital", entroPlata = p.lado == ME_DEBEN)
     }
 
     /** Más plata sobre el mismo préstamo: corre sus meses desde hoy. El vencimiento no cambia. */
@@ -163,7 +163,7 @@ class PrestamosViewModel(
             p.copy(estado = PAGADO),
             listOfNotNull(movimiento(id, MOV_INTERES, debe.interes, momento), movimiento(id, MOV_PAGO_CAPITAL, debe.capital, momento)),
         )
-        ResultadoCobro.Hecho("Pagado: ${formatoPesos(debe.total)}")
+        ResultadoCobro.Hecho("Pagado: ${formatoPesos(debe.total)}", entroPlata = p.lado == ME_DEBEN)
     }
 
     /**

@@ -41,7 +41,8 @@ data class DetalleEmpeno(
 )
 
 sealed interface ResultadoCobro {
-    data class Hecho(val mensaje: String) : ResultadoCobro
+    /** [entroPlata]: la persona del negocio recibió plata; con eso la app hace sonar el aviso. */
+    data class Hecho(val mensaje: String, val entroPlata: Boolean = false) : ResultadoCobro
     data class Error(val motivo: String) : ResultadoCobro
 }
 
@@ -120,14 +121,14 @@ class DetalleViewModel(
         // El teléfono vuelve a su dueño: la clave ya no se guarda (política de retención).
         val sinClave = articulo.copy(tipoBloqueo = SIN_BLOQUEO, patronCifrado = null, patronIv = null)
         cobroDao.aplicar(empeno.copy(estado = ENTREGADO, capital = 0), movimientos, sinClave)
-        ResultadoCobro.Hecho("Pagó ${formatoPesos(debe.total)} y se entregó el artículo")
+        ResultadoCobro.Hecho("Pagó ${formatoPesos(debe.total)} y se entregó el artículo", entroPlata = true)
     }
 
     /** Cobra los intereses; el capital sigue igual y el plazo arranca de nuevo hoy. */
     suspend fun renovar(id: Long, esperado: Long): ResultadoCobro = cobrar(id) { empeno, _, debe, momento ->
         if (debe.interes != esperado) return@cobrar cambio()
         cobroDao.aplicar(nuevoPeriodo(empeno, momento), listOfNotNull(movimiento(id, INTERES, debe.interes, momento)))
-        ResultadoCobro.Hecho("Renovado: pagó ${formatoPesos(debe.interes)} de intereses")
+        ResultadoCobro.Hecho("Renovado: pagó ${formatoPesos(debe.interes)} de intereses", entroPlata = debe.interes > 0)
     }
 
     /** Cobra los intereses y una parte del capital; el capital baja y el plazo arranca de nuevo hoy. */
@@ -140,7 +141,7 @@ class DetalleViewModel(
             movimiento(id, ABONO, abono, momento),
         )
         cobroDao.aplicar(nuevoPeriodo(empeno, momento).copy(capital = empeno.capital - abono), movimientos)
-        ResultadoCobro.Hecho("Abonó ${formatoPesos(abono)}: ahora debe ${formatoPesos(empeno.capital - abono)} de capital")
+        ResultadoCobro.Hecho("Abonó ${formatoPesos(abono)}: ahora debe ${formatoPesos(empeno.capital - abono)} de capital", entroPlata = true)
     }
 
     /** Lo decide alguien del local, nunca solo, y solo después de los días de espera. No mueve plata. */
@@ -160,7 +161,7 @@ class DetalleViewModel(
             ?: return@withContext ResultadoCobro.Error("Este artículo no está en venta")
         val momento = ahora()
         cobroDao.aplicar(empeno.copy(estado = VENDIDO), listOfNotNull(precio?.let { movimiento(id, VENTA, it, momento) }))
-        ResultadoCobro.Hecho(if (precio == null) "Vendido" else "Vendido en ${formatoPesos(precio)}")
+        ResultadoCobro.Hecho(if (precio == null) "Vendido" else "Vendido en ${formatoPesos(precio)}", entroPlata = (precio ?: 0) > 0)
     }
 
     private suspend fun cobrar(

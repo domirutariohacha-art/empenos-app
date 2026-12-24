@@ -197,4 +197,22 @@ class DetalleViewModelTest {
         val resultado = vm().agregarFotos(empenoId, (1..9).map { "$it.jpg" })
         assertEquals(ResultadoCobro.Error("Máximo 8 fotos por artículo"), resultado)
     }
+
+    private fun entro(r: ResultadoCobro) = (r as ResultadoCobro.Hecho).entroPlata
+
+    @Test
+    fun `renovar, abonar y pagar un empeno es plata que entra`() = runBlocking {
+        assertTrue(entro(vm().renovar(empenoId, vm().cargar(empenoId)!!.deuda.interes)))
+        assertTrue(entro(vm().abonar(empenoId, 40_000, vm().cargar(empenoId)!!.deuda.interes)))
+        assertTrue(entro(vm().pagarYEntregar(empenoId, vm().cargar(empenoId)!!.deuda.total)))
+    }
+
+    @Test
+    fun `una venta solo es plata que entra si se anota el precio`() = runBlocking {
+        val empeno = db.empenoDao().porId(empenoId)!!
+        db.cobroDao().aplicar(empeno.copy(estado = "EN_VENTA"), emptyList())
+        assertFalse(entro(vm().registrarVenta(empenoId, null)))
+        db.cobroDao().aplicar(empeno.copy(estado = "EN_VENTA"), emptyList())
+        assertTrue(entro(vm().registrarVenta(empenoId, 180_000)))
+    }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -275,5 +276,32 @@ class PrestamosViewModelTest {
         val f = vm().prestarMas(id, 1, hoy.plusDays(1))
         assertEquals("La fecha no puede ser después de hoy", (f as ResultadoCobro.Error).motivo)
         assertEquals(mayo, vm().primerDiaParaPagar(vm().cargar(id)!!))
+    }
+
+    private fun entro(r: ResultadoCobro) = (r as ResultadoCobro.Hecho).entroPlata
+
+    @Test
+    fun `cuando me pagan entra plata`() = runBlocking {
+        val id = vm().crear(datos())
+        hoy = LocalDate.of(2026, 2, 10)
+        assertTrue(entro(vm().renovar(id, vm().cargar(id)!!.debe.interes)))
+        assertTrue(entro(vm().abonar(id, 400_000, vm().cargar(id)!!.debe.interes)))
+        assertTrue(entro(vm().pagarTodo(id, vm().cargar(id)!!.debe.total)))
+    }
+
+    @Test
+    fun `cuando pago yo o presto mas no entra plata`() = runBlocking {
+        val debo = vm().crear(datos().copy(lado = YO_DEBO))
+        assertFalse(entro(vm().renovar(debo, vm().cargar(debo)!!.debe.interes)))
+        assertFalse(entro(vm().abonar(debo, 400_000, vm().cargar(debo)!!.debe.interes)))
+        assertFalse(entro(vm().pagarTodo(debo, vm().cargar(debo)!!.debe.total)))
+        val meDeben = vm().crear(datos())
+        assertFalse(entro(vm().prestarMas(meDeben, 200_000)))
+    }
+
+    @Test
+    fun `renovar sin intereses no es plata que entra`() = runBlocking {
+        val id = vm().crear(datos().copy(tasa = 0))
+        assertFalse(entro(vm().renovar(id, 0)))
     }
 }

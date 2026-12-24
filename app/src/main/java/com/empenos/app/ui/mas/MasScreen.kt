@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import com.empenos.app.avisos.SonidoIngreso
 import com.empenos.app.avisos.Avisos
 import com.empenos.app.copia.AccionesCopia
 import com.empenos.app.copia.TarjetaCopia
@@ -337,11 +338,12 @@ private fun TarjetaHuella(
     }
 }
 
-/** Interruptor del aviso de cada mañana con los empeños vencidos y por vencer. */
+/** Interruptores del aviso de cada mañana y del sonido cuando entra plata. */
 @Composable
 private fun TarjetaAvisos() {
     val contexto = LocalContext.current
     var activo by remember { mutableStateOf(Avisos.activo(contexto) && Avisos.tienePermiso(contexto)) }
+    var sonido by remember { mutableStateOf(SonidoIngreso.activo(contexto)) }
     val permiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         Avisos.cambiar(contexto, ok)
         activo = ok
@@ -356,24 +358,37 @@ private fun TarjetaAvisos() {
     }
     Tarjeta {
         TituloSeccion("Avisos")
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = activo, role = Role.Switch, onValueChange = ::cambiar),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Empeños por vencer", color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                Text(
-                    "Cada mañana a las 8, si hay vencidos o que vencen esta semana",
-                    color = Marca.Suave,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = activo,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(checkedTrackColor = Marca.Azul, checkedThumbColor = Marca.Blanco),
-            )
+        FilaInterruptor(
+            "Empeños por vencer", "Cada mañana a las 8, si hay vencidos o que vencen esta semana",
+            prendido = activo, alCambiar = ::cambiar,
+        )
+        FilaInterruptor(
+            "Sonido cuando entra plata", "Al registrar un pago, un abono o una venta. No suena si el teléfono está en silencio",
+            prendido = sonido,
+            alCambiar = {
+                sonido = it
+                SonidoIngreso.cambiar(contexto, it)
+                SonidoIngreso.sonar(contexto) // al prenderlo se escucha cómo es
+            },
+        )
+    }
+}
+
+@Composable
+private fun FilaInterruptor(titulo: String, detalle: String, prendido: Boolean, alCambiar: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = prendido, role = Role.Switch, onValueChange = alCambiar),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(titulo, color = Marca.GrisOscuro, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+            Text(detalle, color = Marca.Suave, style = MaterialTheme.typography.bodySmall)
         }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = prendido,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(checkedTrackColor = Marca.Azul, checkedThumbColor = Marca.Blanco),
+        )
     }
 }

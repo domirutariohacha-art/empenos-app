@@ -1,5 +1,6 @@
 package com.empenos.app.ui.prestamos
 
+import com.empenos.app.avisos.SonidoIngreso
 import com.empenos.app.ui.CampoCelular
 import com.empenos.app.compartir.intentLlamar
 import com.empenos.app.compartir.intentEscribir
@@ -122,7 +123,10 @@ fun DetallePrestamoScreen(
             trabajando = false
             accion = null
             when (r) {
-                is ResultadoCobro.Hecho -> if (cierra) alTerminar(r.mensaje) else { alAvisar(r.mensaje); recargar++ }
+                is ResultadoCobro.Hecho -> {
+                    if (r.entroPlata) SonidoIngreso.sonar(contexto)
+                    if (cierra) alTerminar(r.mensaje) else { alAvisar(r.mensaje); recargar++ }
+                }
                 is ResultadoCobro.Error -> { alAvisar(r.motivo); recargar++ }
             }
         }
